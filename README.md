@@ -91,7 +91,7 @@ No build step — it's static files. Serve the folder over HTTP (ES modules and 
 worker won't load from `file://`):
 
 ```bash
-git clone https://github.com/Barabosik/chess-analyzer.git
+git clone https://github.com/msameer404/chess-analyzer.git
 cd chess-analyzer
 python3 -m http.server 8000
 # open http://localhost:8000
