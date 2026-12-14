@@ -50,21 +50,21 @@ a:hover{text-decoration-thickness:2px}
 .serif{font-family:var(--text)}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .hidden{display:none !important}
-.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 48px}
+.wrap{max-width:1880px;margin:0 auto;padding:8px 16px 20px}
 .card{background:var(--panel);border-radius:var(--r)}
 .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 
 /* ============ mode bar ============ */
-.modebar{display:flex;gap:28px;margin-bottom:18px;box-shadow:inset 0 -1px 0 var(--line);max-width:100%;overflow-x:auto}
-.modetab{border:none;background:transparent;padding:10px 0 12px;border-radius:0;font-weight:600;min-height:0;
-  font-size:15px;color:var(--muted);box-shadow:inset 0 -2px 0 transparent;flex:none;
+.modebar{display:flex;gap:24px;margin-bottom:8px;box-shadow:inset 0 -1px 0 var(--line);max-width:100%;overflow-x:auto}
+.modetab{border:none;background:transparent;padding:6px 0 8px;border-radius:0;font-weight:600;min-height:0;
+  font-size:14.5px;color:var(--muted);box-shadow:inset 0 -2px 0 transparent;flex:none;
   transition:color .18s ease,box-shadow .24s var(--ease-out)}
 .modetab:hover{color:var(--ink);background:transparent}
 .modetab.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent)}
 .modetab.on:hover{color:var(--ink)}
 
 /* ============ play-the-engine setup ============ */
-.playsetup{padding:8px 16px 14px;margin-bottom:16px}
+.playsetup{padding:8px 16px 14px;margin-bottom:12px}
 .setuprow{display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap}
 .setupgrp .lab{margin-bottom:7px}
 .sidepick{display:flex;gap:6px}
@@ -83,11 +83,11 @@ a:hover{text-decoration-thickness:2px}
 .playbar .mini{flex:none;font-weight:600}
 
 /* ============ top bar ============ */
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
-.brand{display:flex;align-items:center;gap:12px}
-.brand .mark{width:42px;height:42px;display:block;filter:drop-shadow(0 1px 0 rgba(0,0,0,.3))}
-.brand h1{font-family:var(--display);font-weight:800;font-size:34px;line-height:.9;text-transform:uppercase;letter-spacing:0}
-.tagline{font-size:13px;color:var(--muted);margin-top:3px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand .mark{width:36px;height:36px;display:block;filter:drop-shadow(0 1px 0 rgba(0,0,0,.3))}
+.brand h1{font-family:var(--display);font-weight:800;font-size:29px;line-height:.9;text-transform:uppercase;letter-spacing:0}
+.tagline{font-size:12.5px;color:var(--muted);margin-top:2px}
 .topright{display:flex;align-items:center;gap:6px}
 .statuschip{font-size:13px;color:var(--muted);height:36px;display:inline-flex;align-items:center;gap:8px;padding:0 10px}
 .statuschip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
@@ -98,9 +98,10 @@ a:hover{text-decoration-thickness:2px}
 .ghost:hover{background:var(--panel2);color:var(--ink)}
 
 /* ============ import ============ */
-.import{padding:20px;margin-bottom:18px}
+.import{padding:14px 16px;margin-bottom:10px}
 /* the folded-away state, once a game is loaded */
-.import:has(#impBar:not(.hidden)){padding:10px 12px 10px 16px}
+.import:has(#impBar:not(.hidden)){padding:5px 10px 5px 14px}
+.import:has(#impBar:not(.hidden)) .mini{min-height:30px;padding:4px 10px}
 .impbar{display:flex;align-items:center;gap:12px}
 .impbar-name{flex:1;min-width:0;font-size:15px;font-weight:600;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -162,48 +163,77 @@ select#depthSel{width:100%}
 @media (max-width:520px){.gmeta{display:none}}
 
 /* ============ main grid ============ */
-/* The wider right column gives the moves room to breathe, and shrinks the board
-   just enough that board and move list fit on a laptop screen together. */
-.grid{display:grid;grid-template-columns:minmax(320px,1fr) 480px;gap:18px;align-items:start}
-/* Grid and flex items are min-width:auto by default, so they refuse to shrink
-   below their content and shove the whole page sideways on a phone. The cards
-   need it TOO: once the column wrappers dissolve (display:contents below), the
-   cards themselves become the grid items, and min-width:auto struck again —
-   a 484px board on a 390px phone. */
-.grid > *,.leftcol > *,.rightcol > *{min-width:0}
-.rightcol,.leftcol{display:flex;flex-direction:column;gap:16px;min-width:0}
-/* On one column, the left-column extras (graphs, legend) must not wedge themselves
-   between the board and the Analyze button / move list, so the wrappers dissolve
-   and the cards are ordered explicitly. */
-@media (max-width:900px){
-  .grid{grid-template-columns:1fr}
-  .leftcol,.rightcol{display:contents}
-  .boardcard{order:0}
-  .rightcol > *{order:1}
-  .leftcol .graphcard{order:2}
-  .leftcol .legendcard{order:3}
+/* Three-column desktop layout: default 42% board, 29% analysis, 29% statistics,
+   with draggable column resizers in the 14px gutters between columns. */
+.grid{--col-left:42fr;--col-mid:29fr;--col-right:29fr;
+  display:grid;
+  grid-template-columns:minmax(280px,var(--col-left)) 14px minmax(240px,var(--col-mid)) 14px minmax(240px,var(--col-right));
+  gap:12px 0;align-items:stretch}
+/* Grid and flex items are min-width:auto by default; constrain every card too
+   so display:contents on mobile cannot push the page sideways. */
+.grid > *,.leftcol > *,.midcol > *,.rightcol > *{min-width:0}
+.leftcol,.midcol,.rightcol{display:flex;flex-direction:column;gap:12px;min-width:0}
+.leftcol,.midcol{align-self:start}
+.legendcard{grid-column:1 / -1}
+
+/* Draggable column splitters (desktop 3-column only) */
+.col-resizer{position:relative;cursor:col-resize;touch-action:none;user-select:none;
+  display:flex;align-items:stretch;justify-content:center;outline:none}
+.col-resizer::before{content:"";width:2px;margin:6px 0;border-radius:2px;
+  background:transparent;transition:background-color .15s ease}
+.col-resizer:hover::before,.col-resizer:focus-visible::before,.col-resizer.dragging::before{
+  background:var(--accent)}
+.col-resizer:focus-visible{outline:none}
+body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:none !important}
+
+@media (min-width:1121px){
+  .rightcol:not(:has(> :not(.hidden)))::before{
+    content:"Game statistics\A\ARun Analyze game to view evaluation graphs, time spent per move, accuracy by phase, move breakdown, and coaching.";
+    white-space:pre-wrap;display:block;flex:1;background:var(--panel);border-radius:var(--r);
+    padding:14px 16px;font-size:13.5px;line-height:1.55;color:var(--muted);
+  }
+}
+/* Smaller desktop & tablet: two columns (board + analysis) with statistics below. */
+@media (max-width:1120px){
+  .grid{grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:14px;align-items:stretch}
+  .col-resizer{display:none}
+  .leftcol{grid-column:1}
+  .midcol{grid-column:2}
+  .rightcol{grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .rightcol .advice{grid-column:1 / -1}
+  .legendcard{grid-column:1 / -1}
+}
+/* Mobile: single-column stacked layout in reading priority. */
+@media (max-width:760px){
+  .grid{grid-template-columns:1fr;align-items:start}
+  .leftcol,.midcol,.rightcol{display:contents}
+  .boardcard,.leftcol .coach{order:0}
+  .midcol > *{order:1}
+  .rightcol > *{order:2}
+  .leftcol .sharebar{order:2}
+  .legendcard{order:3}
 }
 
 /* ============ board ============ */
-.boardcard{padding:18px}
-.ghead{margin-bottom:14px}
-.ghead h2{font-family:var(--display);font-weight:800;font-size:32px;line-height:.95;letter-spacing:.005em;text-wrap:balance}
-.ghmeta{font-size:13px;color:var(--muted);margin-top:4px}
-.playerline{display:flex;align-items:center;gap:9px;padding:4px 2px;font-size:15px}
-.playerline.top{padding-bottom:8px}
-.playerline.bot{padding-top:8px}
+.boardcard{padding:14px 16px}
+.ghead{margin-bottom:10px}
+.ghead h2{font-family:var(--display);font-weight:800;font-size:26px;line-height:1;letter-spacing:.01em;text-wrap:balance}
+.ghmeta{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+.playerline{display:flex;align-items:center;gap:8px;padding:2px;font-size:14px}
+.playerline.top{padding-bottom:7px}
+.playerline.bot{padding-top:7px}
 .playerline .chip{width:12px;height:12px;border-radius:50%}
 .playerline .chip.dark{background:#141917;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
 .playerline .chip.light{background:#ecebe3;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
 .playerline .nm{font-weight:600}
-.playerline .elo{color:var(--muted);font-size:13px}
-.captured{display:inline-flex;align-items:center;margin-left:7px;line-height:1;font-size:15px;letter-spacing:-2px}
+.playerline .elo{color:var(--muted);font-size:12.5px}
+.captured{display:inline-flex;align-items:center;margin-left:7px;line-height:1;font-size:14.5px;letter-spacing:-2px}
 .cap{opacity:.95}
 .cap.w{color:var(--cap-w);text-shadow:0 0 1px rgba(0,0,0,.25)}
 .cap.b{color:var(--cap-b)}
-.captured .adv{font-size:13px;font-weight:700;color:var(--accent-ink);margin-left:6px;letter-spacing:0}
+.captured .adv{font-size:12.5px;font-weight:700;color:var(--accent-ink);margin-left:6px;letter-spacing:0}
 
-.boardrow{display:flex;gap:9px;min-width:0}
+.boardrow{display:flex;gap:8px;min-width:0;justify-content:center;align-items:stretch}
 .evalbar{width:22px;flex:none;border-radius:var(--r-sm);overflow:hidden;background:#0d1110;position:relative}
 .evalfill{position:absolute;left:0;right:0;bottom:0;top:0;background:#e9e7df;transform:scaleY(.5);transform-origin:bottom;
   transition:transform .4s cubic-bezier(.4,0,.2,1)}
@@ -215,6 +245,11 @@ select#depthSel{width:100%}
   grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));
   border-radius:var(--r-sm);overflow:hidden;container-type:inline-size;position:relative;
   touch-action:none;-webkit-user-select:none;user-select:none}
+.boardrow .board{width:min(calc(100% - 30px),max(280px,calc(100dvh - 355px)));flex:0 0 auto}
+.boardrow:has(.evalbar.hidden) .board{width:min(100%,max(280px,calc(100dvh - 355px)))}
+@media (max-width:760px){
+  .boardrow .board,.boardrow:has(.evalbar.hidden) .board{width:auto;flex:1;min-width:0}
+}
 .sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .sq.l{background:var(--sq-l)}.sq.d{background:var(--sq-d)}
 .sq.hl::after{content:"";position:absolute;inset:0;background:var(--hl);opacity:.42;mix-blend-mode:multiply}
@@ -277,18 +312,17 @@ select#depthSel{width:100%}
 @keyframes flPop{0%{opacity:0;transform:scale(.4)}18%{opacity:1;transform:scale(1.18)}
   34%{transform:scale(1)}70%{opacity:1}100%{opacity:0}}
 @keyframes flBubble{0%{opacity:0;scale:.7}22%{opacity:1;scale:1}70%{opacity:1}100%{opacity:0}}
-.controls{display:flex;gap:6px;justify-content:center;margin-top:14px}
-.controls button{flex:1;max-width:72px;height:42px;display:flex;align-items:center;justify-content:center;padding:0}
-.controls .ic{width:20px;height:20px}
-.explorebar{display:flex;align-items:center;gap:10px;margin-top:12px;padding:8px 10px 8px 12px;border-radius:var(--r-sm);
+.controls{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.controls button{flex:1;max-width:72px;height:36px;min-height:36px;display:flex;align-items:center;justify-content:center;padding:0}
+.controls .ic{width:19px;height:19px}
+.explorebar{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px 8px 12px;border-radius:var(--r-sm);
   background:color-mix(in srgb,var(--accent) 14%,var(--panel2))}
 .expl-label{font-size:14px;font-weight:700;color:var(--accent-ink);flex:none}
 .expl-txt{font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini{padding:6px 12px;font-size:13.5px;min-height:34px}
-/* The "Explain" walk-through bar. Lives inside the coach card, so it takes the card
-   background (--panel) rather than the panel2 the card itself is painted in. */
-.explainbar{display:flex;align-items:center;gap:8px;margin-top:10px;padding:6px;border-radius:var(--r-sm);background:var(--panel)}
-.explain-txt{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+/* The "Explain" walk-through bar sits inside the coach card (--panel), so it takes --panel2. */
+.explainbar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px;border-radius:var(--r-sm);background:var(--panel2)}
+.explain-txt{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .explain-txt b{color:var(--ink)}
 .explain-txt .bulb{filter:saturate(1.2)}
 .explain-txt .evchip{margin-left:4px}
@@ -296,157 +330,171 @@ select#depthSel{width:100%}
 .stepbtn:disabled{opacity:.35;cursor:default}
 .mini.done{flex:none;font-weight:700;background:var(--accent);color:var(--on-accent)}
 
-/* ============ coach card (under the board) ============ */
-/* Everything the app has to say about the move you are looking at: what it was, why,
-   what was better, and the walk-through of it. One card, so pressing "Explain"
-   changes things where you pressed it — this used to be split across two columns. */
-.coach{margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--panel2)}
-.readout{display:flex;align-items:center;gap:12px;min-height:44px}
-.cglyph{width:38px;height:38px;border-radius:var(--r-sm);flex:none;display:flex;align-items:center;justify-content:center;
-  color:#fff;font-weight:800;font-size:15px;background:var(--muted)}
-.rmove{font-size:17px;font-weight:700}
-.rsub{font-size:14px;color:var(--muted)}
+/* ============ coach card (below chessboard) ============ */
+.coach{padding:14px 16px;height:184px;display:flex;flex-direction:column;overflow-y:auto}
+.readout{display:flex;align-items:center;gap:11px;min-height:40px;flex:none}
+.cglyph{width:36px;height:36px;border-radius:var(--r-sm);flex:none;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:800;font-size:14.5px;background:var(--muted)}
+.rmove{font-size:16px;font-weight:700;letter-spacing:-.005em;line-height:1.25}
+.rsub{font-size:13.5px;color:var(--muted);margin-top:2px}
 .rsub b{color:var(--ink)}
-.assess{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.assess-note{font-size:14px;color:var(--muted);line-height:1.55}
-.assess-best{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px;padding-top:10px;
-  border-top:1px solid var(--line)}
-.assess-best .cg{font-weight:800;font-size:15px}
+.assess{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex:1;display:flex;flex-direction:column;min-height:0}
+.assess-note{font-size:13.5px;color:var(--muted);line-height:1.5}
+.assess-best{display:flex;align-items:center;gap:8px;font-size:13.5px;margin-top:auto;padding-top:9px;
+  border-top:1px solid var(--line);flex-wrap:wrap}
+.assess-best .cg{font-weight:800;font-size:14.5px}
 .assess-best .evchip{margin-left:auto}
 /* the whole row is the button that opens the walk-through */
-.assess-best.clickable{cursor:pointer;margin:10px -6px 0;padding-left:6px;padding-right:6px;border-radius:var(--r-sm);
+.assess-best.clickable{cursor:pointer;margin:9px -6px 0;padding:8px 6px 2px;border-radius:var(--r-sm);
   transition:background .12s}
-.assess-best.clickable:hover{background:var(--panel)}
+.assess-best.clickable:hover{background:var(--panel2)}
 .preview-hint{color:var(--accent-ink);font-weight:700;font-size:13px}
 
 /* ============ share bar ============ */
-.sharebar{margin-top:12px;padding:10px 12px 10px 14px;border-radius:var(--r-sm);background:var(--panel2);
+.sharebar{padding:12px 14px 12px 16px;
   display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.sharetxt{flex:1;min-width:0;font-size:14px;line-height:1.4}
-.sharekind{display:block;font-size:13px;color:var(--muted)}
+.sharetxt{flex:1;min-width:0;font-size:13.5px;line-height:1.35}
+.sharekind{display:block;font-size:12.5px;color:var(--muted)}
 .sharebar .mini{flex:none;font-weight:600}
 .sharenote{font-size:13px;font-weight:700;color:var(--best);flex:none}
 
+/* ============ collapsible statistics cards ============ */
+.statcard{padding:12px 16px 14px}
+.stathead{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:transparent;border:none;padding:0;min-height:0;border-radius:var(--r-sm);
+  text-align:left;color:var(--ink);cursor:pointer}
+.stathead:hover,.stathead:active:not(:disabled){background:transparent;transform:none}
+.stathead:hover .sectlabel{color:var(--accent-ink)}
+.stathead .sectlabel{padding:2px 0;transition:color .14s ease}
+.stathead .chev{width:16px;height:16px;color:var(--muted);transition:transform .18s var(--ease-out)}
+.statcard.collapsed{padding-bottom:12px}
+.statcard.collapsed .chev{transform:rotate(-90deg)}
+.statbody{margin-top:8px}
+.statcard.collapsed .statbody{display:none}
+
 /* ============ time-per-move graph ============ */
-.timenote{font-size:14px;color:var(--muted);line-height:1.7;margin:12px 0 0}
+.timenote{font-size:13px;color:var(--muted);line-height:1.55;margin:10px 0 0}
 .timenote b{color:var(--ink)}
-.motifnote{font-size:14px;color:var(--muted);line-height:1.7;margin:12px 0 2px;
-  padding-top:12px;border-top:1px solid var(--line)}
+.motifnote{font-size:13px;color:var(--muted);line-height:1.55;margin:10px 0 2px;
+  padding-top:10px;border-top:1px solid var(--line)}
 .motifnote b{color:var(--ink)}
 
 /* ============ review / summary ============ */
-.review{padding:18px}
+.review{padding:14px 16px}
 .rev-head{display:flex}
-.depthrow{display:flex;align-items:center;gap:10px;margin-top:11px}
-.depthrow .lab{margin-bottom:0;flex:none}
-.depthrow select{flex:1;min-width:0}
-.big{width:100%;padding:12px;min-height:50px;font-size:16px;font-weight:700}
+.depthrow{display:flex;align-items:center;gap:10px;margin-top:9px}
+.depthrow .lab{margin-bottom:0;flex:none;font-size:13.5px}
+.depthrow select{flex:1;min-width:0;min-height:34px;padding:6px 10px}
+.big{width:100%;padding:9px 12px;min-height:42px;font-size:15px;font-weight:700}
 .primary.cancel{background:var(--blunder);color:#fff}
-.progress{margin-top:12px}
+.progress{margin-top:10px}
 .pbar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
 .pfill{height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:var(--accent);transition:transform .2s}
-.ptxt{font-size:13px;color:var(--muted);margin-top:8px}
-.summary{padding:4px 18px 18px}
+.ptxt{font-size:12.5px;color:var(--muted);margin-top:6px}
+.summary{padding:12px 16px 14px}
 .acc{display:flex;gap:12px;margin-bottom:14px}
-.ratingnote{font-size:13px;color:var(--muted);margin:16px 0 0;line-height:1.6}
+.ratingnote{font-size:12.5px;color:var(--muted);margin:10px 0 0;line-height:1.55}
 .ratingnote b{color:var(--ink)}
-.opening{font-size:14px;color:var(--accent-ink);font-weight:600;margin-top:6px}
+.opening{font-size:13.5px;color:var(--accent-ink);font-weight:600;margin-top:4px;line-height:1.35}
 .ghost.on{color:var(--accent-ink)}
 .accbox{flex:1;text-align:center;padding:12px 4px;border-radius:var(--r-sm);background:var(--panel2)}
 .accbox .who{font-size:12px;font-weight:600;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .accbox .n{font-family:var(--display);font-size:36px;font-weight:800;line-height:1}
 .accbox .l{font-size:12px;color:var(--muted);margin-top:4px}
-.chead{display:flex;justify-content:flex-end;gap:9px;font-size:13px;font-weight:600;
-  color:var(--muted);margin-bottom:6px}
-.chead span{width:16px;text-align:right}
-.counts{display:flex;flex-direction:column;gap:5px}
-.countrow{display:flex;align-items:center;gap:10px;font-size:14px}
-.countrow .g{width:20px;height:20px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+.chead{display:flex;justify-content:flex-end;gap:10px;font-size:12px;font-weight:700;
+  letter-spacing:.03em;color:var(--muted);margin-bottom:6px}
+.chead span{width:24px;text-align:right}
+.counts{display:flex;flex-direction:column;gap:4px}
+.countrow{display:flex;align-items:center;gap:8px;font-size:13.5px;min-height:22px}
+.countrow .g{width:19px;height:19px;border-radius:3px;display:flex;align-items:center;justify-content:center;
   font-size:10px;font-weight:800;color:#fff;flex:none}
 .countrow .cl{flex:1;color:var(--muted)}
-.countrow .cw,.countrow .cb{width:20px;text-align:right;font-weight:700}
+.countrow .cw,.countrow .cb{width:24px;text-align:right;font-weight:700}
 .countrow .cb{color:var(--muted)}
 
 /* ============ live engine ============ */
-.live{padding:16px 18px}
+.live{padding:12px 16px}
 .live.off{opacity:.55}
-.live-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.toggle{font-size:13.5px;padding:6px 12px;min-height:34px;display:inline-flex;align-items:center;gap:8px}
+.live-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+.toggle{font-size:13px;padding:5px 10px;min-height:32px;display:inline-flex;align-items:center;gap:8px}
 .toggle::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .toggle.on{color:var(--ink)}
 .toggle.on::before{background:var(--best)}
 .live-meta{display:flex;align-items:baseline;gap:8px}
-.live-meta #liveEval{font-family:var(--display);font-size:32px;font-weight:800;line-height:1}
+.live-meta #liveEval{font-family:var(--display);font-size:28px;font-weight:800;line-height:1}
 .dim{color:var(--muted);font-size:12.5px}
 .bestlink{cursor:pointer;color:var(--accent-ink);font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:.22em}
 .bestlink:hover{text-decoration-style:solid}
-.graphcard{padding:4px 18px 18px}   /* spacing comes from the column gap */
+.graphcard{padding:12px 16px 14px}   /* spacing comes from the column gap */
 .evalgraph{width:100%;height:110px;display:block;cursor:pointer;border-radius:var(--r-sm)}
 .evchip{font-size:12.5px;font-weight:700;background:var(--panel2);
   border-radius:3px;padding:2px 7px;min-width:50px;text-align:center;flex:none}
-.coach .evchip{background:var(--panel)}   /* the coach card is already panel2 */
-.livelines{display:flex;flex-direction:column;gap:3px;min-height:66px}
-.liveline{display:flex;gap:10px;font-family:var(--mono);font-size:13px;padding:5px 8px;border-radius:var(--r-sm);cursor:pointer}
+.coach .evchip{background:var(--panel2)}
+.livelines{display:flex;flex-direction:column;gap:2px;min-height:54px}
+.liveline{display:flex;gap:8px;font-family:var(--mono);font-size:12.5px;padding:4px 6px;border-radius:var(--r-sm);cursor:pointer}
 .liveline:hover{background:var(--panel2)}
 .liveline .lev{color:var(--accent-ink);font-weight:700;min-width:44px;flex:none}
 .liveline .lpv{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.live-foot{margin-top:10px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.live-foot{margin-top:7px;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .tinysel{padding:4px 8px;font-size:13px;min-height:30px}
 
 /* ============ accuracy by phase ============ */
-.phases{padding:4px 18px 18px}
-.phaserows{display:flex;flex-direction:column;gap:5px}
-.phaserow{display:flex;align-items:center;gap:8px;font-size:14px}
-.phaserow .pl{flex:1;color:var(--muted)}
-.phaserow .pv{width:74px;display:flex;align-items:baseline;justify-content:flex-end;gap:5px}
-.phaserow .pn{font-family:var(--display);font-weight:800;font-size:22px;line-height:1}
+.phases{padding:12px 16px 14px}
+.phases .chead{display:grid;grid-template-columns:1fr 84px 84px;gap:12px;margin-bottom:4px;padding:0 2px}
+.phases .chead span{width:auto;text-align:right}
+.phaserows{display:flex;flex-direction:column}
+.phaserow{display:grid;grid-template-columns:1fr 84px 84px;gap:12px;align-items:baseline;
+  font-size:13.5px;padding:6px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.phaserow:last-child{border-bottom:none;padding-bottom:2px}
+.phaserow .pl{color:var(--muted);font-weight:500}
+.phaserow .pv{display:flex;align-items:baseline;justify-content:flex-end;gap:6px}
+.phaserow .pn{font-family:var(--display);font-weight:800;font-size:22px;line-height:1;color:var(--ink)}
 .phaserow .pn.dim{color:var(--muted);font-weight:400}
-.phaserow .pc{font-size:12px;color:var(--muted);min-width:18px;text-align:right}
-.phases .chead span{width:74px;text-align:right}
-.phasenote{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.6}
+.phaserow .pc{font-size:11.5px;color:var(--muted);min-width:18px;text-align:right;opacity:.8}
 
 /* ============ move list ============ */
-.movescard{padding:4px 6px 10px}
-.sectlabel{display:block;font-size:15px;font-weight:700;color:var(--ink);padding:14px 0 10px;margin:0}
-.movescard .sectlabel{padding:14px 12px 10px}
-/* Tall enough to show a real chunk of the game without pushing the rest of the
-   column off screen. */
-.movelist{max-height:min(58vh,470px);overflow-y:auto}
-.mvempty-msg{padding:10px 12px;font-size:14px;color:var(--muted)}
-.mvrow{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,1fr);align-items:stretch;font-size:14px}
+.movescard{padding:12px 10px 10px}
+.sectlabel{display:block;font-size:13.5px;font-weight:700;letter-spacing:.01em;color:var(--ink);padding:2px 0 8px;margin:0}
+.movescard .sectlabel{padding:0 6px 8px}
+/* Independently scrollable without stretching empty space below short move lists. */
+.movelist{max-height:clamp(180px,calc(100dvh - 500px),440px);overflow-y:auto}
+@media (max-width:760px){.movelist{max-height:250px}}
+.mvempty-msg{padding:8px 8px;font-size:13.5px;color:var(--muted)}
+.mvrow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr);align-items:stretch;font-size:13.5px}
 .mvrow:nth-child(even){background:color-mix(in srgb,var(--panel2) 45%,transparent);border-radius:var(--r-sm)}
-.mvrow .no{color:var(--muted);display:flex;align-items:center;padding-left:10px;font-size:13px}
-.mv{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:var(--r-sm);cursor:pointer;margin:1px;min-width:0;
+.mvrow .no{color:var(--muted);display:flex;align-items:center;padding-left:8px;font-size:12.5px}
+.mv{display:flex;align-items:center;gap:5px;padding:5px 7px;border-radius:var(--r-sm);cursor:pointer;margin:1px;min-width:0;
   transition:background-color .12s ease}
 .mv:hover{background:var(--panel2)}
 .mv.active{background:var(--accent);color:var(--on-accent)}
 .mv.active .ev{color:color-mix(in srgb,var(--on-accent) 70%,transparent)}
 /* The move can shrink and ellipsis; the glyph and eval never shrink, so they
    can't be overlapped by a long SAN in a narrow column. */
-.mv .san{font-weight:700;font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv .san{font-weight:700;font-size:14.5px;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv .cg{flex:none;margin-left:auto;font-weight:800;font-size:12px}
 /* the marks worth celebrating get the weight they deserve, in the list too */
 .mv .cg.fat{font-family:var(--text);font-weight:900;
   font-size:13px;letter-spacing:-.04em;-webkit-text-stroke:.035em currentColor}
-.mv .ev{flex:none;color:var(--muted);font-size:12.5px;min-width:46px;text-align:right}
+.mv .ev{flex:none;color:var(--muted);font-size:12px;min-width:40px;text-align:right}
 .mv.empty{cursor:default}
 /* On a narrow column the eval numbers are the first thing to go — the move and
    its classification matter more. */
 @media (max-width:420px){.mv .ev{display:none}}
 
-/* ============ accuracy strip (headline, kept beside the board) ============ */
-.accstrip{display:flex;gap:10px;margin-top:12px}
-.accstrip .a{flex:1;min-width:0;text-align:center;padding:12px 4px 10px;border-radius:var(--r-sm);background:var(--panel2)}
-.accstrip .a b{display:block;font-family:var(--display);font-size:40px;font-weight:800;line-height:1}
-.accstrip .a span{display:block;font-size:13px;color:var(--muted);margin-top:2px;
+/* ============ accuracy strip (headline, in analysis column) ============ */
+.accstrip{display:flex;gap:8px;margin-top:10px}
+.accstrip .a{flex:1;min-width:0;text-align:center;padding:10px 6px 9px;border-radius:var(--r-sm);background:var(--panel2)}
+.accstrip .a b{display:block;font-family:var(--display);font-size:31px;font-weight:800;line-height:1}
+.accstrip .a span{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the rough game-rating estimate, under each accuracy */
-.accstrip .a .est{font-size:12.5px;color:var(--accent-ink);margin-top:4px}
-.accstrip .a .est .prov{font-size:12px;color:var(--muted)}
+.accstrip .a .est{display:block;font-size:12px;line-height:1.35;color:var(--accent-ink);margin-top:3px;white-space:normal}
+.accstrip .a .est .prov{font-size:11.5px;color:var(--muted)}
 
 /* ============ opening explorer / endgame tablebase ============ */
-.explorer{padding:16px 18px}
-.explorer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.explorer{padding:14px 16px}
+.explorer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.explorer-head .sectlabel{padding:0}
 .explorer-body{display:flex;flex-direction:column;gap:2px}
 .exloading{font-size:13px;color:var(--muted);padding:4px 2px}
 .exrow{display:grid;grid-template-columns:2.6em 2.3em 1fr 2.6em;align-items:center;gap:8px;
@@ -488,20 +536,20 @@ select#depthSel{width:100%}
 .editerr{color:var(--blunder);font-size:14px}
 
 /* ============ "what to work on" coach summary ============ */
-.advice{padding:4px 18px 18px}
-.coachbody .advp{font-size:14px;line-height:1.55;color:var(--ink);margin:0 0 10px}
+.advice{padding:12px 16px 14px}
+.coachbody .advp{font-size:13.5px;line-height:1.55;color:var(--ink);margin:0 0 8px}
 .coachbody .advp:last-child{margin-bottom:0}
-.coachbody .advp+.advp{padding-top:10px;border-top:1px solid var(--line)}
+.coachbody .advp+.advp{padding-top:9px;border-top:1px solid var(--line)}
 
 /* ============ legend / footer ============ */
-.legendcard{padding:4px 18px 18px}
-.legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;color:var(--muted)}
+.legendcard{padding:12px 16px 14px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)}
 .legitem{display:flex;align-items:center;gap:6px}
-.legitem .g{width:20px;height:20px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+.legitem .g{width:19px;height:19px;border-radius:3px;display:flex;align-items:center;justify-content:center;
   font-size:10px;font-weight:800;color:#fff}
-.note{font-size:13.5px;color:var(--muted);line-height:1.65;margin:16px 0 0;max-width:74ch}
+.note{font-size:12.5px;color:var(--muted);line-height:1.55;margin:10px 0 0}
 .note b{color:var(--ink)}
-.foot{font-size:13px;color:var(--muted);margin-top:28px}
+.foot{font-size:13px;color:var(--muted);margin-top:16px}
 
 /* ============ phone ============ */
 @media (max-width:560px){

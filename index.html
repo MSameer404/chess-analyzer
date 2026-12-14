@@ -153,63 +153,58 @@
     </section>
 
     <div class="grid">
-      <!-- LEFT: the board, and everything game-wide that reads top to bottom with it.
-           The graphs and the legend used to sit BELOW the whole grid, which left the
-           left column empty under the share bar while the right one ran on. -->
+      <!-- LEFT (42%): the chessboard, players, navigation, and sharing/legend. -->
       <div class="leftcol">
-      <section class="card boardcard">
-        <div class="ghead">
-          <h2 class="gtitle" id="hdrTitle">–</h2>
-          <div class="ghmeta" id="hdrMeta"></div>
-          <div class="opening hidden" id="openingName"></div>
-        </div>
+        <section class="card boardcard">
+          <div class="ghead">
+            <h2 class="gtitle" id="hdrTitle">–</h2>
+            <div class="ghmeta" id="hdrMeta"></div>
+            <div class="opening hidden" id="openingName"></div>
+          </div>
 
-        <div class="playerline top">
-          <span class="chip dark"></span>
-          <span class="nm" id="pBName">Black</span><span class="elo" id="pBElo"></span>
-          <span class="captured" id="capB"></span>
-        </div>
+          <div class="playerline top">
+            <span class="chip dark"></span>
+            <span class="nm" id="pBName">Black</span><span class="elo" id="pBElo"></span>
+            <span class="captured" id="capB"></span>
+          </div>
 
-        <div class="boardrow">
-          <div class="evalbar"><div class="evalfill" id="evalFill"></div><span class="evalnum bot" id="evalNum">+0.20</span></div>
-          <div class="board" id="board"></div>
-        </div>
+          <div class="boardrow">
+            <div class="evalbar"><div class="evalfill" id="evalFill"></div><span class="evalnum bot" id="evalNum">+0.20</span></div>
+            <div class="board" id="board"></div>
+          </div>
 
-        <div class="playerline bot">
-          <span class="chip light"></span>
-          <span class="nm" id="pWName">White</span><span class="elo" id="pWElo"></span>
-          <span class="captured" id="capW"></span>
-        </div>
+          <div class="playerline bot">
+            <span class="chip light"></span>
+            <span class="nm" id="pWName">White</span><span class="elo" id="pWElo"></span>
+            <span class="captured" id="capW"></span>
+          </div>
 
-        <div class="controls">
-          <button id="bStart" title="Start (Home)" aria-label="Go to start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>
-          <button id="bPrev" title="Previous (←)" aria-label="Previous move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button id="bNext" title="Next (→)" aria-label="Next move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-          <button id="bEnd" title="End (End)" aria-label="Go to end"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
-          <button id="bFlip" title="Flip board (f)" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4.5 15.5 8 19l3.5-3.5M16 20V5M12.5 8.5 16 5l3.5 3.5"/></svg></button>
-        </div>
+          <div class="controls">
+            <button id="bStart" title="Start (Home)" aria-label="Go to start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>
+            <button id="bPrev" title="Previous (←)" aria-label="Previous move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button id="bNext" title="Next (→)" aria-label="Next move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button id="bEnd" title="End (End)" aria-label="Go to end"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
+            <button id="bFlip" title="Flip board (f)" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4.5 15.5 8 19l3.5-3.5M16 20V5M12.5 8.5 16 5l3.5 3.5"/></svg></button>
+          </div>
 
-        <div class="explorebar hidden" id="exploreBar">
-          <span class="expl-label">Exploring</span>
-          <span class="expl-txt mono" id="exploreTxt"></span>
-          <button id="returnGame" class="mini">Return to game</button>
-        </div>
+          <div class="explorebar hidden" id="exploreBar">
+            <span class="expl-label">Exploring</span>
+            <span class="expl-txt mono" id="exploreTxt"></span>
+            <button id="returnGame" class="mini">Return to game</button>
+          </div>
 
-        <!-- Free-board / play-the-engine status: what's happening, and the one action
-             that belongs to it (reset / resign / rematch). -->
-        <div class="playbar hidden" id="playBar">
-          <span class="play-txt" id="playTxt"></span>
-          <button class="mini hidden" id="soloReset">Reset board</button>
-          <button class="mini hidden" id="botResign">Resign</button>
-          <button class="mini hidden" id="botRematch">Rematch</button>
-        </div>
+          <!-- Free-board / play-the-engine status: what's happening, and the one action
+               that belongs to it (reset / resign / rematch). -->
+          <div class="playbar hidden" id="playBar">
+            <span class="play-txt" id="playTxt"></span>
+            <button class="mini hidden" id="soloReset">Reset board</button>
+            <button class="mini hidden" id="botResign">Resign</button>
+            <button class="mini hidden" id="botRematch">Rematch</button>
+          </div>
+        </section>
 
-        <!-- One move, one card. The verdict, the engine's better move, and the
-             walk-through of it are a single thought, so they sit together under the
-             board. They used to be split across the page — this readout here, the
-             verdict and the "Explain" button over in the engine panel — so pressing
-             Explain on the right made the left-hand column change. -->
-        <div class="coach">
+        <!-- Selected move classification, explanation, best move suggestion, and walk-through. -->
+        <section class="card coach">
           <div class="readout">
             <div class="cglyph" id="readGlyph">○</div>
             <div class="rtxt">
@@ -230,45 +225,13 @@
             <button class="stepbtn" id="explainNext" title="Forward" aria-label="Forward"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             <button id="explainDone" class="mini done">Got it</button>
           </div>
-        </div>
-
-        <div class="sharebar hidden" id="shareBar">
-          <div class="sharetxt">
-            <b>Want to share this game?</b>
-            <span class="sharekind" id="shareKind"></span>
-          </div>
-          <!-- shown once the game has been reviewed: there is nothing to report before that -->
-          <button class="mini hidden" id="cardCopyBtn" title="Copy the game report to the clipboard as an image">Copy image</button>
-          <button class="mini hidden" id="cardBtn" title="Download the game report as an image">Save image</button>
-          <button class="primary mini" id="shareBtn2">Copy link</button>
-          <span class="sharenote hidden" id="shareNote"></span>
-        </div>
-      </section>
-
-      <section class="card graphcard hidden" id="graphCard">
-        <div class="sectlabel">Evaluation over the game</div>
-        <canvas id="evalGraph" class="evalgraph"></canvas>
-      </section>
-
-      <section class="card graphcard hidden" id="timeCard">
-        <div class="sectlabel">Time spent per move</div>
-        <canvas id="timeGraph" class="evalgraph"></canvas>
-        <p class="timenote hidden" id="timeNote"></p>
-      </section>
-
-      <section class="card legendcard">
-        <div class="sectlabel">Move classification</div>
-        <div class="legend" id="legend"></div>
-        <p class="note">
-          Evaluations by <b id="footEngine">Stockfish 18 (lite)</b> from White's point of view (+ favors White).
-          Accuracy and labels are engine-derived estimates. <b>Brilliant</b> = a sound sacrifice;
-          <b>Great</b> = a critical only-move. Nothing leaves your device — the engine runs locally via WebAssembly.
-        </p>
-      </section>
+        </section>
       </div><!-- /leftcol -->
 
-      <!-- RIGHT -->
-      <div class="rightcol">
+      <div class="col-resizer" data-split="1" role="separator" aria-orientation="vertical" aria-label="Resize chessboard and analysis columns" title="Drag to resize · Double-click to reset" tabindex="0"></div>
+
+      <!-- MIDDLE (29%): review controls, move list, live engine, and explorer. -->
+      <div class="midcol">
         <section class="card review">
           <div class="rev-head">
             <button class="primary big" id="reviewBtn" disabled>Analyze game</button>
@@ -290,12 +253,10 @@
             <div class="pbar"><div class="pfill" id="progressBar"></div></div>
             <div class="ptxt" id="progressTxt"></div>
           </div>
-          <!-- the headline number stays up here; the full breakdown is lower down -->
+          <!-- accuracy percentages and estimated game ratings -->
           <div class="accstrip hidden" id="accStrip"></div>
         </section>
 
-        <!-- Moves sit high, next to the board, so stepping through the game
-             never scrolls the board off the screen. -->
         <section class="card movescard">
           <div class="sectlabel">Moves</div>
           <div class="movelist" id="movelist"></div>
@@ -323,40 +284,69 @@
           <div class="explorer-body" id="explorerBody"></div>
           <p class="explorer-note" id="explorerNote"></p>
         </section>
+      </div><!-- /midcol -->
 
-        <!-- Accuracy is shown once, up beside the board. This card is the breakdown. -->
-        <!-- One accuracy number tells you how well you played. Three tell you WHERE
-             you played badly — the only version of it you can act on. -->
-        <section class="card phases hidden" id="phases">
-          <div class="sectlabel">Accuracy by phase</div>
-          <div class="chead"><span>W</span><span>B</span></div>
-          <div class="phaserows" id="phaseRows"></div>
-          <p class="phasenote">Book moves are excluded: they are theory you remembered, not
-            moves you had to find. The small number is how many moves each accuracy is based on.</p>
+      <div class="col-resizer" data-split="2" role="separator" aria-orientation="vertical" aria-label="Resize analysis and statistics columns" title="Drag to resize · Double-click to reset" tabindex="0"></div>
+
+      <!-- RIGHT (29%): collapsible statistics cards. -->
+      <div class="rightcol">
+        <section class="card graphcard statcard hidden" id="graphCard">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel">Evaluation over the game</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <canvas id="evalGraph" class="evalgraph"></canvas>
+          </div>
         </section>
 
-        <section class="card summary hidden" id="summary">
-          <div class="sectlabel">Move breakdown</div>
-          <div class="chead"><span>W</span><span>B</span></div>
-          <div class="counts" id="counts"></div>
-          <p class="motifnote hidden" id="motifNote"></p>
-          <div class="ratingnote">
-            The <b>game rating</b> is a rough read of this one game, not the player's Elo,
-            so it shows as a <b>provisional band</b> rather than a single number. Checked
-            against 64 real games, single-game estimates miss the true rating by several
-            hundred points either way (a quiet game reads too strong, a sharp one too
-            weak), and the band is only this game's own spread. Trends across many games
-            mean something; one number does not.
+        <section class="card graphcard statcard hidden" id="timeCard">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel">Time spent per move</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <canvas id="timeGraph" class="evalgraph"></canvas>
+            <p class="timenote hidden" id="timeNote"></p>
+          </div>
+        </section>
+
+        <!-- Accuracy is shown once in the middle column. This card is the breakdown by phase. -->
+        <section class="card phases statcard hidden" id="phases">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel">Accuracy by phase</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <div class="chead"><span></span><span>W</span><span>B</span></div>
+            <div class="phaserows" id="phaseRows"></div>
+          </div>
+        </section>
+
+        <section class="card summary statcard hidden" id="summary">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel">Move breakdown</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <div class="chead"><span>W</span><span>B</span></div>
+            <div class="counts" id="counts"></div>
+            <p class="motifnote hidden" id="motifNote"></p>
           </div>
         </section>
 
         <!-- Plain-English coaching: one paragraph per side saying where the game turned
              and what to drill. Built from the review, no extra engine work. -->
-        <section class="card advice hidden" id="coachCard">
-          <div class="sectlabel">What to work on</div>
-          <div class="coachbody" id="coachBody"></div>
+        <section class="card advice statcard hidden" id="coachCard">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel">What to work on</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <div class="coachbody" id="coachBody"></div>
+          </div>
         </section>
-      </div>
+      </div><!-- /rightcol -->
     </div>
 
     <footer class="foot">

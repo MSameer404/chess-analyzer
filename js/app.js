@@ -330,18 +330,22 @@ function renderImportBar() {
 // ---------- share bar ----------
 let shareTimer = null;
 function flashShare(msg) {
+  if (!el.shareNote) return;
   el.shareNote.textContent = msg;
   el.shareNote.classList.remove("hidden");
   clearTimeout(shareTimer);
   shareTimer = setTimeout(() => el.shareNote.classList.add("hidden"), 2200);
 }
 function renderShareBar() {
+  if (!el.shareBar) return;
   const has = state.moves.length > 0 || state.startFen !== DEFAULT_FEN;
   el.shareBar.classList.toggle("hidden", !has);
   // A game we can point at needs no PGN in the link at all.
-  el.shareKind.textContent = state.source
-    ? "a short link straight to this game"
-    : "a link that carries the whole game";
+  if (el.shareKind) {
+    el.shareKind.textContent = state.source
+      ? "a short link straight to this game"
+      : "a link that carries the whole game";
+  }
 }
 
 // ---------- import from a Chess.com / Lichess account ----------
@@ -907,8 +911,8 @@ function loadGame(parsed) {
   state.review = null;
   state.explore = null;
   state.selected = null;
-  el.cardBtn.classList.add("hidden");   // nothing to report until this game is reviewed
-  el.cardCopyBtn.classList.add("hidden");
+  if (el.cardBtn) el.cardBtn.classList.add("hidden");   // nothing to report until this game is reviewed
+  if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
   window.__card = null;
   state.opening = detectOpening(parsed.moves);
   state.hasClocks = parsed.moves.some((m) => m.spent != null);
@@ -1055,14 +1059,9 @@ function renderSummary() {
   // the number would be pure noise. Detected from the bot's header name.
   const botGame = /Stockfish \(≈/.test(state.headers.White || "") ||
                   /Stockfish \(≈/.test(state.headers.Black || "");
-  const est = (v) => (v == null || botGame ? "" :
-    '<span class="est">game rating ≈ ' + v.lo + "–" + v.hi +
-    ' <span class="prov">provisional</span></span>');
   el.accStrip.innerHTML =
-    '<div class="a"><b>' + R.accWhite + "%</b><span>" + esc(state.headers.White || "White") + "</span>" +
-      est(R.est && R.est.w) + "</div>" +
-    '<div class="a"><b>' + R.accBlack + "%</b><span>" + esc(state.headers.Black || "Black") + "</span>" +
-      est(R.est && R.est.b) + "</div>";
+    '<div class="a"><b>' + R.accWhite + "%</b><span>" + esc(state.headers.White || "White") + "</span></div>" +
+    '<div class="a"><b>' + R.accBlack + "%</b><span>" + esc(state.headers.Black || "Black") + "</span></div>";
   el.accStrip.classList.remove("hidden");
   renderPhases();
   renderTimeNote();
@@ -1654,8 +1653,8 @@ function invalidateReview() {
   el.phases.classList.add("hidden");
   el.graphCard.classList.add("hidden");
   el.timeCard.classList.add("hidden");
-  el.cardBtn.classList.add("hidden");
-  el.cardCopyBtn.classList.add("hidden");
+  if (el.cardBtn) el.cardBtn.classList.add("hidden");
+  if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
   window.__card = null;
 }
 
@@ -1740,9 +1739,6 @@ function refreshExplorer() {
   // Debounce: arrowing quickly through a game must not fire a request per ply.
   explorerTimer = setTimeout(async () => {
     if (gen !== explorerGen) return;
-    el.explorerCard.classList.remove("hidden");
-    el.explorerBody.innerHTML = '<div class="exloading">Looking it up…</div>';
-    el.explorerNote.textContent = "";
     try {
       const data = await lookupPosition(fen, { ratings: band.ratings });
       explorerCache.set(key, data);
@@ -2046,8 +2042,8 @@ function applyReview(res, fromCache) {
   state.reviewed = true;
   window.__moves = res.moves;        // test hook: lets the suite read classifications + motifs
   window.__fromCache = fromCache;    // test hook: did this review come back without the engine?
-  el.cardBtn.classList.remove("hidden");   // there is a report to share now
-  if (canCopyImages()) el.cardCopyBtn.classList.remove("hidden");
+  if (el.cardBtn) el.cardBtn.classList.remove("hidden");   // there is a report to share now
+  if (el.cardCopyBtn && canCopyImages()) el.cardCopyBtn.classList.remove("hidden");
   renderSummary();
   renderMoveList();
   goto(state.ply);
@@ -2154,8 +2150,8 @@ function bind() {
   el.explainDone.onclick = exitExplain;
 
   el.reviewBtn.onclick = () => { state.reviewing ? (state.cancel.cancelled = true) : runReview(); };
-  el.cardBtn.onclick = saveCard;
-  el.cardCopyBtn.onclick = copyCard;
+  if (el.cardBtn) el.cardBtn.onclick = saveCard;
+  if (el.cardCopyBtn) el.cardCopyBtn.onclick = copyCard;
 
   // ---- modes ----
   document.querySelectorAll(".modetab").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
@@ -2272,7 +2268,7 @@ function bind() {
     if (state.sound) playMoveSound({ san: "e4" }); // preview the sound when enabling
   };
   el.shareBtn.onclick = copyShareLink;
-  el.shareBtn2.onclick = copyShareLink;
+  if (el.shareBtn2) el.shareBtn2.onclick = copyShareLink;
   // Pasting a share link into an already-open tab should load that game.
   window.addEventListener("hashchange", () => { loadFromHash(); });
 
@@ -2298,11 +2294,143 @@ function bind() {
     else if (e.key === "End") { $("bEnd").click(); e.preventDefault(); }
     else if (e.key === "f") $("bFlip").click();
   });
+
+  initColumnResizers();
+  initCollapsibleStats();
+}
+
+// ---------- resizable desktop columns ----------
+function initColumnResizers() {
+  const grid = document.querySelector(".grid");
+  const handles = document.querySelectorAll(".col-resizer");
+  if (!grid || !handles.length) return;
+
+  const DEF = [42, 29, 29];
+  const MIN = [26, 20, 20];
+  let cols = [...DEF];
+
+  const apply = (save) => {
+    grid.style.setProperty("--col-left", cols[0].toFixed(2) + "fr");
+    grid.style.setProperty("--col-mid", cols[1].toFixed(2) + "fr");
+    grid.style.setProperty("--col-right", cols[2].toFixed(2) + "fr");
+    if (save) {
+      try { localStorage.setItem("ca_cols", JSON.stringify(cols)); } catch (e) { /* private mode */ }
+    }
+  };
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("ca_cols") || "null");
+    if (Array.isArray(saved) && saved.length === 3 &&
+        saved.every((n, i) => typeof n === "number" && isFinite(n) && n >= MIN[i])) {
+      const sum = saved[0] + saved[1] + saved[2];
+      if (Math.abs(sum - 100) < 1) cols = saved;
+    }
+  } catch (e) { /* ignore */ }
+  apply(false);
+
+  let raf = 0;
+  const redrawGraphs = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; drawEvalGraph(); drawTimeGraph(); });
+  };
+
+  const nudge = (splitIdx, deltaPct) => {
+    const a = splitIdx === 1 ? 0 : 1;
+    const b = a + 1;
+    const pair = cols[a] + cols[b];
+    const na = Math.max(MIN[a], Math.min(pair - MIN[b], cols[a] + deltaPct));
+    cols[a] = na;
+    cols[b] = pair - na;
+    apply(true);
+    redrawGraphs();
+  };
+
+  for (const h of handles) {
+    const split = +h.dataset.split;
+    h.addEventListener("dblclick", () => { cols = [...DEF]; apply(true); redrawGraphs(); });
+    h.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") { nudge(split, -2); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === "ArrowRight") { nudge(split, 2); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === "Home") { cols = [...DEF]; apply(true); redrawGraphs(); e.preventDefault(); e.stopPropagation(); }
+    });
+    h.addEventListener("pointerdown", (ev) => {
+      if (ev.button > 0) return;
+      ev.preventDefault();
+      const rect = grid.getBoundingClientRect();
+      const usable = rect.width - 28; // minus two 14px gutters
+      if (usable <= 0) return;
+      const startX = ev.clientX;
+      const startCols = [...cols];
+      const a = split === 1 ? 0 : 1;
+      const b = a + 1;
+      const pair = startCols[a] + startCols[b];
+
+      h.classList.add("dragging");
+      document.body.classList.add("col-resizing");
+
+      const onMove = (m) => {
+        const dxPct = ((m.clientX - startX) / usable) * 100;
+        const na = Math.max(MIN[a], Math.min(pair - MIN[b], startCols[a] + dxPct));
+        cols[a] = na;
+        cols[b] = pair - na;
+        apply(false);
+        redrawGraphs();
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        h.classList.remove("dragging");
+        document.body.classList.remove("col-resizing");
+        apply(true);
+        redrawGraphs();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    });
+  }
+}
+
+// ---------- collapsible statistics cards ----------
+function initCollapsibleStats() {
+  const cards = document.querySelectorAll(".rightcol .statcard");
+  if (!cards.length) return;
+
+  let collapsed = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem("ca_collapsed") || "[]");
+    if (Array.isArray(saved)) collapsed = new Set(saved);
+  } catch (e) { /* ignore */ }
+
+  const save = () => {
+    try { localStorage.setItem("ca_collapsed", JSON.stringify([...collapsed])); } catch (e) { /* ignore */ }
+  };
+
+  for (const card of cards) {
+    const btn = card.querySelector(".stathead");
+    if (!btn) continue;
+    const isCollapsed = collapsed.has(card.id);
+    card.classList.toggle("collapsed", isCollapsed);
+    btn.setAttribute("aria-expanded", String(!isCollapsed));
+    btn.addEventListener("click", () => {
+      const next = !card.classList.contains("collapsed");
+      card.classList.toggle("collapsed", next);
+      btn.setAttribute("aria-expanded", String(!next));
+      if (next) collapsed.add(card.id); else collapsed.delete(card.id);
+      save();
+      if (!next) {
+        if (card.id === "graphCard") drawEvalGraph();
+        if (card.id === "timeCard") drawTimeGraph();
+      }
+    });
+  }
 }
 
 // build legend once
 function buildLegend() {
   const box = $("legend");
+  if (!box) return;
   for (const k of CLASS_ORDER) {
     const it = document.createElement("div");
     it.className = "legitem";
