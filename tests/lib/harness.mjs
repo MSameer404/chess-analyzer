@@ -63,7 +63,9 @@ export async function loadPgn(page, pgn) {
 }
 
 export async function review(page, depth = "12") {
+  await page.click("#settingsBtn");
   await page.selectOption("#depthSel", depth);
+  await page.click("#settingsBtn");
   await page.click("#reviewBtn");
   await page.waitForSelector("#summary:not(.hidden)", { timeout: 300000 });
 }

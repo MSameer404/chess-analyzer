@@ -138,42 +138,6 @@ export function accuracy(losses) {
   return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * avg) - 3.1669));
 }
 
-// A rough game-rating estimate from the same mean loss that accuracy uses.
-//
-// Be clear-eyed about what this is: measured against 64 real games, NO mapping from
-// single-game play quality to Elo gets closer than ~850 points on average — a quiet
-// game reads too strong and a sharp one too weak, whoever is playing (see
-// docs/NOTES.md). It was removed for exactly that reason, and re-added by request as
-// a labelled estimate. The curve is chosen, not fitted: monotone in mean loss, and
-// unlike the old one it does not saturate at 2100 — near-perfect play reads 2800+,
-// mean loss ~4%/move reads ~1650, ~8 reads ~900.
-//
-// Now returned as a BAND, not a lone number, because a lone number reads as a verdict
-// the data can't support. The band is the game's OWN spread mapped through the curve:
-// the standard error of its mean loss (std / sqrt(n)), so a game of consistent small
-// errors gives a tight band and an erratic one a wide band. A width floor keeps even a
-// flawless-looking game from reading as a point estimate. This uses no external corpus
-// — the centre is deliberately left where it is (there is nothing to re-fit it against),
-// so the honest lever is showing uncertainty, not pretending to a lower number.
-// null under 8 judged moves, where even this is too much to claim.
-const eloCurve = (loss) => 3150 * Math.exp(-0.155 * Math.max(0, loss));
-export function estimateElo(losses) {
-  if (losses.length < 8) return null;
-  const n = losses.length;
-  const avg = losses.reduce((a, b) => a + b, 0) / n;
-  const variance = losses.reduce((a, b) => a + (b - avg) * (b - avg), 0) / n;
-  const se = Math.sqrt(variance / n);          // standard error of the mean loss
-  const clamp = (x) => Math.max(250, Math.min(3200, x));
-  const r50 = (x) => Math.round(clamp(x) / 50) * 50;
-  const elo = eloCurve(avg);
-  // More loss -> lower Elo, so the +se edge is the LOW end. Floor the half-width at
-  // 200 Elo: one game maps to a band several hundred wide however clean it looks.
-  const HALF = 200;
-  const lo = Math.min(eloCurve(avg + se), elo - HALF);
-  const hi = Math.max(eloCurve(avg - se), elo + HALF);
-  return { elo: r50(elo), lo: r50(lo), hi: r50(hi) };
-}
-
 // Non-pawn material on the board, both sides: 62 at the start, 0 in a pawn endgame.
 // Kings and pawns are excluded because neither ever leaves.
 export function nonPawnMaterial(fen) {
@@ -448,8 +412,6 @@ export async function reviewGame(engine, moves, startFen, opts = {}) {
   const phases = {};
   for (const ph of ["opening", "middlegame", "endgame"]) phases[ph] = { w: accOf("w", ph), b: accOf("b", ph) };
 
-  const lossesOf = (color) =>
-    rows.filter((r) => r.color === color && !r.book).map((r) => r.loss);
 
   return {
     moves: out,
@@ -458,8 +420,6 @@ export async function reviewGame(engine, moves, startFen, opts = {}) {
     // Accuracy split by game phase, so the report can say WHERE the play leaks.
     // Each entry is { acc, n } or null when the side had no non-book move there.
     phases,
-    // Rough per-side game-rating estimate (or null). See estimateElo for the caveats.
-    est: { w: estimateElo(lossesOf("w")), b: estimateElo(lossesOf("b")) },
     counts,
     opening,
   };

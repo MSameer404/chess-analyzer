@@ -5,16 +5,14 @@ import { setupRetry } from "./retry.js?v=40";
 import { Chess } from "../vendor/chess.js?v=36";
 import { Engine } from "./engine.js?v=36";
 import { renderBoard } from "./board.js?v=36";
-import { reviewGame, detectOpening, CLASSES, CLASS_ORDER, winPct, MATE_CP } from "./review.js?v=39";
+import { phaseOf, reviewGame, detectOpening, CLASSES, CLASS_ORDER, winPct, MATE_CP } from "./review.js?v=50";
 import { rollup } from "./motifs.js?v=36";
 import { reviewKey, getCached, putCached } from "./cache.js?v=39";
-import { drawCard, cardName } from "./card.js?v=36";
 import { glyphSvg } from "./glyphs.js?v=36";
 import { fetchGames, fetchGameByUrl, playerSide, outcomeFor, refToToken, tokenToUrl }
   from "./onlinegames.js?v=36";
 import { lookupPosition, RATING_BANDS } from "./explorer.js?v=36";
-import { scanBoard, gridToFen } from "./boardscan.js?v=36";
-import { gameSummary } from "./summary.js?v=36";
+import { gridToFen } from "./position.js";
 
 const DEFAULT_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -55,7 +53,7 @@ const state = {
   // to spend that is on depth rather than on finishing sooner: depth is the one lever
   // that genuinely improves the analysis. A depth-16 review now costs less wall-clock
   // than a depth-14 one did before the pool.
-  live: true, reviewDepth: 16, liveLines: 3,
+  live: true, reviewDepth: 16, liveLines: 2,
   explore: null, selected: null,
   sound: true, opening: null,
   // The Chess.com / Lichess account whose games are listed, and which one is open.
@@ -70,12 +68,6 @@ const state = {
   userArrows: [], userMarks: [], arrowPreview: null,
   // The "Explain" walk-through: { ply, base, line:[uci], sans:[san], idx, eval, title }.
   explain: null,
-  // What the board is FOR right now: reviewing a game ("analyze"), moving both
-  // sides freely with the moves recorded ("solo"), or a game against a
-  // strength-limited engine ("bot").
-  mode: "analyze",
-  botPick: "w",          // the side chosen in the setup card
-  bot: null,             // { color, lvl, thinking, over, note } while a bot game exists
   editor: null,          // { grid, stm, flip, brush } while the position editor is open
 };
 state.explorerBand = "club";   // which rating band the opening explorer shows
@@ -91,16 +83,15 @@ const el = {};
 ["board","evalFill","evalNum","engineStatus","pgnInput","fenInput","depthSel","linesSel",
  "movelist","summary","counts","motifNote","hdrTitle","hdrMeta",
  "pWName","pBName","pWElo","pBElo","reviewBtn","reviewError","progress","progressBar","progressTxt","readGlyph",
- "readMove","readSub","live","liveToggle","liveEval","liveDepth","liveLinesBox","exploreBar","phases","phaseRows","cardBtn","cardCopyBtn",
+ "readMove","readSub","live","liveToggle","liveEval","liveDepth","liveLinesBox","exploreBar","phases","phaseRows",
  "exploreTxt","explainBar","explainTxt","explainPrev","explainNext","explainDone","engineName","capW","capB","assessBox",
  "assessNote","assessBest","graphCard","evalGraph","openingName","soundToggle","shareBtn",
  "siteSel","userInput","loadUser","acctMsg","gameList",
- "shareBar","shareBtn2","shareKind","shareNote","timeCard","timeGraph","timeNote","accStrip",
+ "shareNote","timeCard","timeChartCard","timeGraph","timeNote","accStrip",
  "impBar","impBody","impBarTxt","impToggle",
- "playSetup","botElo","botStart","pickWhite","pickBlack","playBar","playTxt","botResign","botRematch","soloReset",
  "explorerCard","explorerTitle","explorerRating","explorerBody","explorerNote",
  "editorCard","editorBoard","palette","edWhite","edBlack","edFlip","edClear","edStart","edAnalyze","edCancel","edErr","editNote",
- "scanFile","scanBtn","coachCard","coachBody"]
+ "scanBtn"]
   .forEach((k) => (el[k] = $(k)));
 
 // ---------- helpers ----------
@@ -338,17 +329,6 @@ function flashShare(msg) {
   clearTimeout(shareTimer);
   shareTimer = setTimeout(() => el.shareNote.classList.add("hidden"), 2200);
 }
-function renderShareBar() {
-  if (!el.shareBar) return;
-  const has = state.moves.length > 0 || state.startFen !== DEFAULT_FEN;
-  el.shareBar.classList.toggle("hidden", !has);
-  // A game we can point at needs no PGN in the link at all.
-  if (el.shareKind) {
-    el.shareKind.textContent = !state.moves.length ? "this position" : state.source
-      ? "a short link straight to this game"
-      : "a link that carries the whole game";
-  }
-}
 
 // ---------- import from a Chess.com / Lichess account ----------
 function esc(s) {
@@ -405,7 +385,6 @@ async function openGameFromLink(link) {
 
     loadGame(parsed);   // also clears the game-list highlight and the source
     state.source = g.ref || null;
-    renderShareBar();
     setAcctMsg((players.white || "White") + " vs " + (players.black || "Black") + " — loaded.", false);
     document.querySelector(".boardcard").scrollIntoView({ block: "nearest", behavior: "smooth" });
   } catch (e) {
@@ -482,7 +461,6 @@ function openAccountGame(g) {
   state.acct.activeId = g.id;
   state.source = g.ref || null;
   renderGameList();
-  renderShareBar();
   document.querySelector(".boardcard").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
@@ -689,6 +667,8 @@ function exitExplain() {
 // Play the NEXT single move of an engine line (one click = one move). The engine
 // then re-analyzes the new position, so clicking a line again continues it.
 function playLine(fen, pv) {
+  selectView("board");
+  el.explorerCard.hidePopover();
   if (!pv || !pv.length) return;
   playToken++;
   // Continue the current line if this click starts from the current explore
@@ -722,12 +702,14 @@ function cssVar(name) {
 
 // Win-probability line across the whole game with dots on notable moves.
 function drawEvalGraph() {
-  if (!state.reviewed || !state.moves.length) { el.graphCard.classList.add("hidden"); return; }
-  el.graphCard.classList.remove("hidden");
+  const ready = state.reviewed && state.moves.length > 0;
+  el.graphCard.classList.toggle("hidden", !state.moves.length);
+  el.graphCard.classList.toggle("pending", !ready);
+  if (!ready) return;
   const cv = el.evalGraph;
-  const W = Math.max(300, cv.getBoundingClientRect().width), H = 100;
+  const W = Math.max(300, cv.getBoundingClientRect().width), H = cv.clientHeight || 100;
   const dpr = window.devicePixelRatio || 1;
-  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+  cv.width = W * dpr; cv.height = H * dpr;
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -783,15 +765,14 @@ function showTimeReading(ply) {
 
 function drawTimeGraph() {
   const show = state.hasClocks && state.moves.length;
-  el.timeCard.classList.toggle("hidden", !show);
+  el.timeChartCard.classList.toggle("hidden", !show || !state.moves.some(m => m.spent != null));
   if (!show) return;
 
   showTimeReading(state.ply);
   const cv = el.timeGraph;
-  cv.classList.toggle("hidden", !state.moves.some(m => m.spent != null));
-  const W = Math.max(300, cv.getBoundingClientRect().width), H = 64;
+  const W = Math.max(300, cv.getBoundingClientRect().width), H = cv.clientHeight || 64;
   const dpr = window.devicePixelRatio || 1;
-  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+  cv.width = W * dpr; cv.height = H * dpr;
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -923,13 +904,11 @@ function loadGame(parsed) {
   state.moves = parsed.moves;
   state.startFen = parsed.startFen;
   state.ply = 0;
+  selectView("board");
   state.reviewed = false;
   state.review = null;
   state.explore = null;
   state.selected = null;
-  if (el.cardBtn) el.cardBtn.classList.add("hidden");   // nothing to report until this game is reviewed
-  if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
-  window.__card = null;
   state.opening = detectOpening(parsed.moves);
   state.hasClocks = parsed.moves.some(m => m.clock != null);
   el.timeNote.classList.add("hidden");
@@ -939,7 +918,6 @@ function loadGame(parsed) {
   // account game list; openAccountGame re-selects the row it just opened.
   state.acct.activeId = null;
   renderGameList();
-  renderShareBar();
   renderImportBar();
   renderHeader();
   renderOpening();
@@ -950,9 +928,7 @@ function loadGame(parsed) {
   el.summary.classList.add("hidden");
   el.accStrip.classList.add("hidden");
   el.phases.classList.add("hidden");
-  el.coachCard.classList.add("hidden");
   el.reviewBtn.disabled = !state.moves.length || !state.booted;
-  renderModeUi();          // mode-owned visibility (import card, play bar, review lock)
   goto(0);
 }
 
@@ -984,15 +960,31 @@ function renderOpening() {
 
 let moments = [];
 
+function scrollToMove(move) {
+  if (!move || el.movelist.classList.contains("hidden")) return;
+  const list = el.movelist.getBoundingClientRect(), row = move.getBoundingClientRect();
+  if (row.top < list.top) el.movelist.scrollTop += row.top - list.top;
+  else if (row.bottom > list.bottom) el.movelist.scrollTop += row.bottom - list.bottom;
+}
+
+function showMoveView(critical) {
+  $("showMoments").disabled = !state.reviewed;
+  $("showMoments").title = state.reviewed ? "" : "Analyze the game to see critical moments";
+  $("showMoves").setAttribute("aria-pressed", String(!critical));
+  $("showMoments").setAttribute("aria-pressed", String(critical));
+  el.movelist.classList.toggle("hidden", critical);
+  $("moments").classList.toggle("hidden", !critical);
+  if (!critical) scrollToMove(el.movelist.querySelector(".active"));
+}
+
 function clearMoments() {
   moments = [];
-  $("moments").classList.add("hidden");
+  showMoveView(false);
   $("momentList").replaceChildren();
 }
 
 function renderMoments(side) {
   moments = criticalMoments(state.moves, side);
-  $("moments").classList.remove("hidden");
   for (const button of document.querySelectorAll(".momentFilters button")) {
     button.setAttribute("aria-pressed", String(button.dataset.side === side));
   }
@@ -1045,14 +1037,55 @@ function jumpError() {
 }
 
 function revealLesson() {
-  const target = document.querySelector(window.innerWidth <= 760 ? ".boardrow" : ".grid");
-  if (target.getBoundingClientRect().top < 0) target.scrollIntoView({block:"start"});
+  selectView("board");
+  const board = document.querySelector(".boardrow");
+  const bounds = board.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > innerHeight) {
+    document.querySelector(".boardcard").scrollIntoView({ block: "start" });
+  }
+}
+
+// Compute the available height from the loaded-game header, independent of
+// scroll position and of which move, lesson or engine line is selected.
+const workspace = document.querySelector(".grid");
+const gameHeading = document.querySelector(".ghead");
+function fitBoard() {
+  if (!workspace.classList.contains("analysis") || el.impBar.classList.contains("hidden")) return;
+  const top = Math.ceil(workspace.getBoundingClientRect().top + window.scrollY);
+  workspace.style.setProperty("--workspace-top", top + "px");
+}
+const headerObserver = new ResizeObserver(fitBoard);
+headerObserver.observe(document.querySelector(".topbar"));
+headerObserver.observe(document.querySelector(".import"));
+window.addEventListener("resize", fitBoard);
+
+function updateLayout() {
+  const analyzing = state.moves.length > 0;
+  workspace.classList.toggle("analysis", analyzing);
+  if (analyzing) {
+    el.impBarTxt.after(gameHeading);
+    fitBoard();
+  } else {
+    document.querySelector(".boardcard").prepend(gameHeading);
+  }
+  // Exploration status shares the coach slot, leaving navigation accessible.
+  const host = document.querySelector(analyzing ? ".coach" : ".boardcard");
+  if (el.exploreBar.parentElement !== host) {
+    if (analyzing) host.prepend(el.exploreBar);
+    else host.append(el.exploreBar);
+  }
 }
 
 function renderMoveList() {
+  updateLayout();
   renderTimeDashboard(state, openReviewedMove);
+  showStats();
   const M = state.moves;
-  $("jumpError").classList.toggle("hidden", !state.reviewed || !M.some(isErrorMove));
+  const nextError = $("jumpError");
+  nextError.classList.toggle("hidden", !M.length);
+  nextError.disabled = !state.reviewed || !M.some(isErrorMove);
+  nextError.title = !state.reviewed ? "Analyze the game first" :
+    nextError.disabled ? "No mistakes or blunders found" : "Go to the next mistake or blunder";
   el.movelist.innerHTML = "";
   if (!M.length) {
     el.movelist.innerHTML = '<div class="mvempty-msg">Load a game to see the moves here.</div>';
@@ -1074,7 +1107,7 @@ function renderMoveList() {
         let inner = '<span class="san">' + mv.san + "</span>";
         if (state.reviewed) {
           const cl = CLASSES[mv.cls];
-          cell.title = cl.label;
+          cell.title = cl.label + " — " + classNotes[mv.cls];
           const fat = mv.cls === "brilliant" || mv.cls === "great" ? " fat" : "";
           inner += '<span class="cg' + fat + '" style="color:var(' + cl.v + ')">' + cl.g + "</span>";
           inner += '<span class="ev">' + fmtEval(mv.cpWhite, mv.mateWhite) + "</span>";
@@ -1104,7 +1137,7 @@ const PHASE_LABEL = { opening: "Opening", middlegame: "Middlegame", endgame: "En
 // played badly, which is the only one of them you can act on.
 function renderPhases() {
   const P = state.review.phases;
-  if (!P) { el.phases.classList.add("hidden"); return; }
+  if (!P) { el.phaseRows.replaceChildren(); return; }
   const rows = [];
   for (const ph of ["opening", "middlegame", "endgame"]) {
     const w = P[ph].w, b = P[ph].b;
@@ -1116,59 +1149,46 @@ function renderPhases() {
       '<span class="pv">' + cell(w) + "</span>" +
       '<span class="pv">' + cell(b) + "</span></div>");
   }
-  if (!rows.length) { el.phases.classList.add("hidden"); return; }
   el.phaseRows.innerHTML = rows.join("");
-  el.phases.classList.remove("hidden");
 }
 
-// The plain-English "what to work on" card (js/summary.js). One paragraph per human
-// side; the bot never gets coached. Hidden until a game is reviewed.
-function renderCoach(botGame) {
-  if (!state.reviewed) { el.coachCard.classList.add("hidden"); return; }
-  const ctx = { moves: state.moves, review: state.review, opening: state.opening, headers: state.headers };
-  const blocks = [];
-  for (const c of ["w", "b"]) {
-    const nm = c === "w" ? state.headers.White : state.headers.Black;
-    if (botGame && /Stockfish \(≈/.test(nm || "")) continue;   // don't lecture the engine
-    const text = gameSummary(c, ctx);
-    if (text) blocks.push('<p class="advp">' + esc(text) + "</p>");
+function showStats(view = state.reviewed ? "summary" : "timeCard") {
+  $("gameStats").classList.toggle("hidden", !state.moves.length);
+  $("statsPending").classList.toggle("hidden", state.reviewed || state.hasClocks);
+  const unavailable = {
+    summary: !state.reviewed && "Analyze the game to see move quality",
+    timeCard: !state.hasClocks && "This game has no clock readings",
+    phases: !state.reviewed ? "Analyze the game to see phase accuracy" :
+      !el.phaseRows.childElementCount && "No moves outside opening theory",
+  };
+  for (const button of document.querySelectorAll("#gameStats .statsSwitch button")) {
+    const id = button.getAttribute("aria-controls");
+    const active = id === view && !unavailable[id];
+    button.disabled = Boolean(unavailable[id]);
+    button.title = unavailable[id] || "";
+    button.setAttribute("aria-pressed", String(active));
+    el[id].classList.toggle("hidden", !active);
   }
-  el.coachBody.innerHTML = blocks.join("");
-  el.coachCard.classList.toggle("hidden", !blocks.length);
 }
 
 function renderSummary() {
   const R = state.review;
-  el.summary.classList.remove("hidden");
   // Headline accuracies stay up beside the board; the breakdown lives below.
-  // Each side also gets its rough game-rating estimate (see estimateElo for the
-  // long list of caveats — the ratingnote below the breakdown repeats the short one).
-  // A band, not a lone number — one game can't pin a rating (see estimateElo / NOTES),
-  // so the range and the "provisional" tag own that instead of hiding it in a footnote.
-  // Suppressed entirely for a game against the bot: the opponent's strength is one we
-  // SET (≈400), and beating a bot that hangs pieces makes anyone's play read strong, so
-  // the number would be pure noise. Detected from the bot's header name.
-  const botGame = /Stockfish \(≈/.test(state.headers.White || "") ||
-                  /Stockfish \(≈/.test(state.headers.Black || "");
   function accuracy(side, name, score) {
-    const band = !botGame && R.est?.[side];
-    const rating = band ? '<span class="est" title="Estimated playing strength for this game only">≈ ' +
-      band.lo + "–" + band.hi + ' <span class="prov">provisional Elo</span></span>' : "";
-    return '<div class="a"><span class="player">' + esc(state.headers[name] || name) +
-      '</span><b>' + score + "%</b>" + rating + "</div>";
+    return '<div class="a' + (side === (state.flip ? "b" : "w") ? " focus" : "") + '"><span class="player">' + esc(state.headers[name] || name) +
+      '</span><b>' + score + "%</b>" + "</div>";
   }
   el.accStrip.innerHTML = accuracy("w", "White", R.accWhite) + accuracy("b", "Black", R.accBlack);
-  $("ratingNote").classList.toggle("hidden", botGame || !(R.est?.w || R.est?.b));
   el.accStrip.classList.remove("hidden");
   renderPhases();
   renderTimeNote();
   renderMotifNote();
-  renderCoach(botGame);
   el.counts.innerHTML = "";
   for (const k of CLASS_ORDER) {
     const w = R.counts.w[k] || 0, b = R.counts.b[k] || 0;
     const row = document.createElement("div");
     row.className = "countrow";
+    row.title = classNotes[k];
     row.innerHTML =
       '<span class="g" style="background:var(' + CLASSES[k].v + ')">' + glyphSvg(k) + "</span>" +
       '<span class="cl">' + CLASSES[k].label + "</span>" +
@@ -1196,6 +1216,7 @@ function updateEvalBar(cp, mate) {
 }
 
 function renderReadout() {
+  el.readMove.closest(".coach").scrollTop = 0;
   const current = state.moves[state.ply - 1];
   const last = state.moves[state.moves.length - 1];
   $("plyCount").textContent = last ? (current?.moveNo || 0) + " / " + last.moveNo : "";
@@ -1212,16 +1233,6 @@ function renderReadout() {
     el.readGlyph.textContent = "⌕";
     el.readMove.textContent = "Analysis line";
     el.readSub.innerHTML = "Exploring a variation. <b>Return to game</b> to resume review.";
-    return;
-  }
-  // A live bot game: the coach card is the "whose move is it" line, and nothing
-  // more — the engine's opinions stay out of a competitive game.
-  if (state.bot && !state.bot.over) {
-    el.readGlyph.style.background = "var(--accent)";
-    el.readGlyph.textContent = "⚔";
-    el.readMove.textContent = "You vs " + botName(state.bot);
-    el.readSub.innerHTML = state.bot.thinking ? "Stockfish is thinking…"
-      : "<b>Your move</b> — drag a piece or click it.";
     return;
   }
   const mv = state.ply > 0 ? state.moves[state.ply - 1] : null;
@@ -1371,13 +1382,10 @@ function goto(ply) {
   if (selectedMove) {
     selectedMove.classList.add("active");
     selectedMove.setAttribute("aria-current", "step");
-    // Keep the notation in view without scrolling the board out of the viewport.
-    const list = el.movelist.getBoundingClientRect(), row = selectedMove.getBoundingClientRect();
-    if (row.top < list.top) el.movelist.scrollTop += row.top - list.top;
-    else if (row.bottom > list.bottom) el.movelist.scrollTop += row.bottom - list.bottom;
+    scrollToMove(selectedMove);
   }
-  drawEvalGraph();
   drawTimeGraph();
+  drawEvalGraph();
   restartLive();
 }
 
@@ -1386,14 +1394,6 @@ function goto(ply) {
 // Play from -> to on the exploration board. `animate` is off for drags, where
 // the user's hand has already carried the piece across.
 function tryPlayMove(from, to, animate) {
-  // Outside plain analysis a board move is a move IN the game — unless a
-  // walk-through or a clicked engine line is open, or a finished bot game is being
-  // analysed, where the usual exploration branching applies.
-  if (state.mode !== "analyze" && !state.explore && !state.explain && !(state.bot && state.bot.over)) {
-    if (state.mode === "bot" && !state.bot) return false;         // no game yet: board is idle
-    if (botActive() && state.bot.thinking) return false;          // wait for the reply
-    return commitMove(from, to, null, animate);
-  }
   const fen = currentFen();
   const c = new Chess(fen);
   let mv;
@@ -1418,10 +1418,6 @@ function pieceCanMove(fen, square) {
   const c = new Chess(fen);
   const piece = c.get(square);
   if (!piece || piece.color !== (fen.split(" ")[1] || "w")) return false;
-  // In a live bot game only the player's pieces answer to the hand, and only
-  // while the engine isn't thinking. Before a game starts, the board is idle.
-  if (botActive() && (state.bot.thinking || piece.color !== state.bot.color)) return false;
-  if (state.mode === "bot" && !state.bot) return false;
   return true;
 }
 
@@ -1601,238 +1597,6 @@ function returnToGame() {
   goto(state.ply);
 }
 
-// ---------- modes: analyze / free board / play the engine ----------
-// "analyze" is the app as it always was. "solo" records the moves you make (both
-// sides) as THE game, so you can lay out a line by hand and press Analyze on it.
-// "bot" is a game against a strength-limited Stockfish — with the engine's mouth
-// taped shut until it ends: no eval bar, no live lines, no review button.
-
-// The engine's UCI_Elo floor is 1320, so the club-strength settings use it directly
-// and the lower ones fall back to Skill Level. But Skill Level 0 is not a beginner —
-// it still plays ~1000-1350 (it adds move-noise, it does not hang pieces), which is
-// why a "600" bot felt like a 1000. So below club strength the bot ALSO plays a
-// random legal move some fraction of the time (`blunder`) — an actual blunder, the
-// only way under Stockfish's floor. The rate is chosen, not calibrated (measuring a
-// bot's Elo needs many games); what is certain is the direction — a random move at
-// rate p strictly lowers move quality. The ≈ labels are estimates, as before.
-// Weak settings also answer fast: nobody wants a 600 that thinks for seconds.
-const BOT_LEVELS = [
-  { label: "≈ 400 · learning the moves", elo: 400, skill: 0, mt: 100, blunder: 0.35 },
-  { label: "≈ 600 · beginner", elo: 600, skill: 0, mt: 120, blunder: 0.22 },
-  { label: "≈ 800 · casual", elo: 800, skill: 0, mt: 150, blunder: 0.12 },
-  { label: "≈ 1000 · improving", elo: 1000, skill: 3, mt: 200, blunder: 0.05 },
-  { label: "≈ 1200 · club beginner", elo: 1200, skill: 6, mt: 250 },
-  { label: "≈ 1400 · club player", elo: 1400, uciElo: 1400, mt: 300 },
-  { label: "≈ 1700 · strong club", elo: 1700, uciElo: 1700, mt: 350 },
-  { label: "≈ 2000 · expert", elo: 2000, uciElo: 2000, mt: 400 },
-  { label: "≈ 2300 · master", elo: 2300, uciElo: 2300, mt: 500 },
-  { label: "≈ 2700 · grandmaster", elo: 2700, uciElo: 2700, mt: 700 },
-];
-
-const botActive = () => !!(state.bot && !state.bot.over);
-const botName = (bot) => "Stockfish (≈" + bot.lvl.elo + ")";
-
-function setMode(mode) {
-  if (mode === state.mode) {
-    // Re-clicking "Play the engine" after a finished game brings the setup back.
-    if (mode === "bot" && state.bot && state.bot.over) { state.bot = null; renderModeUi(); renderReadout(); }
-    return;
-  }
-  if (botActive()) state.bot = null;          // switching modes abandons a live bot game
-  state.mode = mode;
-  document.querySelectorAll(".modetab").forEach((b) => {
-    b.classList.toggle("on", b.dataset.mode === mode);
-    b.setAttribute("aria-selected", String(b.dataset.mode === mode));
-  });
-  state.explore = null;
-  el.exploreBar.classList.add("hidden");
-  if (state.explain) exitExplain();
-  renderModeUi();
-  renderReadout();
-  restartLive();
-}
-
-function renderModeUi() {
-  const active = botActive();
-  document.querySelector(".import").classList.toggle("hidden", state.mode !== "analyze");
-  el.playSetup.classList.toggle("hidden", state.mode !== "bot" || !!state.bot);
-  el.playBar.classList.toggle("hidden", state.mode === "analyze" || (state.mode === "bot" && !state.bot));
-  el.soloReset.classList.toggle("hidden", state.mode !== "solo");
-  el.botResign.classList.toggle("hidden", !active);
-  el.botRematch.classList.toggle("hidden", !(state.mode === "bot" && state.bot && state.bot.over));
-  // Competitive silence: while a bot game is on, every engine voice is off.
-  el.live.classList.toggle("hidden", active);
-  document.querySelector(".evalbar").classList.toggle("hidden", active);
-  el.reviewBtn.disabled = !state.moves.length || !state.booted || active || (state.reviewing && state.cancel.cancelled);
-  if (state.mode === "solo") {
-    el.playTxt.innerHTML = "<b>Free board</b> — you move both sides, and every move joins the game.";
-  } else if (state.mode === "bot" && state.bot) {
-    el.playTxt.innerHTML = state.bot.over
-      ? "<b>" + esc(state.bot.note || "Game over") + "</b> — the review is unlocked."
-      : "Playing <b>" + esc(botName(state.bot)) + "</b> as " + (state.bot.color === "w" ? "White" : "Black") + ".";
-  }
-  refreshExplorer();   // hide it during a live bot game, bring it back when one ends
-}
-
-function startBot() {
-  if (!state.booted) return;
-  const lvl = BOT_LEVELS[+el.botElo.value] || BOT_LEVELS[3];
-  const color = state.botPick;
-  state.bot = { color, lvl, thinking: false, over: false, note: null };
-  loadGame({
-    headers: {
-      White: color === "w" ? "You" : botName(state.bot),
-      Black: color === "b" ? "You" : botName(state.bot),
-      Date: new Date().toISOString().slice(0, 10).replace(/-/g, "."),
-      Result: "*",
-    },
-    moves: [], startFen: DEFAULT_FEN,
-  });
-  state.flip = color === "b";
-  renderModeUi();
-  drawBoard();
-  renderReadout();
-  if (color === "b") botMove();
-}
-
-// A uniformly random legal move (UCI), for the weak-bot blunder path. Reads the
-// position only — never the engine — so it is instant, which also reads right: a
-// beginner's blunder comes fast, not after a long think.
-function randomLegalMove(fen) {
-  const c = new Chess(fen);
-  const ms = c.moves({ verbose: true });
-  if (!ms.length) return null;
-  const m = ms[Math.floor(Math.random() * ms.length)];
-  return m.from + m.to + (m.promotion || "");
-}
-
-async function botMove() {
-  const bot = state.bot;
-  if (!bot || bot.over || bot.thinking) return;
-  bot.thinking = true;
-  renderReadout();
-  const fen = state.moves.length ? state.moves[state.moves.length - 1].fenAfter : state.startFen;
-  let uci = null;
-  try {
-    // Beginner tiers drop a real blunder some fraction of the time (a random legal
-    // move), because Skill 0 alone floors around 1000 and never hangs a piece. The
-    // randomness lives ONLY here, in bot play — analyse()/live() still assert full
-    // strength before every search, so no evaluation is ever weakened.
-    const bl = bot.lvl.blunder || 0;
-    if (bl > 0 && Math.random() < bl) uci = randomLegalMove(fen);
-    if (!uci) uci = await state.engine.play(fen, { uciElo: bot.lvl.uciElo, skill: bot.lvl.skill, movetime: bot.lvl.mt });
-  } catch (e) { /* a dead engine just never answers; the game simply stalls visibly */ }
-  bot.thinking = false;
-  if (state.bot !== bot || bot.over) return;    // resigned / abandoned while it thought
-  if (uci) commitMove(uci.slice(0, 2), uci.slice(2, 4), uci.slice(4, 5) || null, true);
-  renderReadout();
-}
-
-// Play a move INTO the game (free board and bot games) rather than into an
-// exploration branch: the move list grows, the review is invalidated, and — on the
-// free board only — moving from an earlier position rewrites the game from there.
-function commitMove(from, to, promo, animate) {
-  if (state.ply < state.moves.length) {
-    if (state.mode === "bot") { goto(state.moves.length); return false; }  // move at the end
-  }
-  const fen = state.ply ? state.moves[state.ply - 1].fenAfter : state.startFen;
-  const c = new Chess(fen);
-  let m;
-  try { m = c.move({ from, to, promotion: promo || "q" }); }
-  catch (e) { return false; }
-  if (!m) return false;
-  // Validate before discarding the continuation of a free-board game.
-  invalidateReview();
-  state.moves.length = state.ply;
-  state.hasClocks = state.moves.some(m => m.clock != null);
-  state.moves.push({
-    san: m.san, from: m.from, to: m.to, uci: m.from + m.to + (m.promotion || ""),
-    color: m.color, fenBefore: fen, fenAfter: c.fen(),
-    // the FEN's own fullmove counter, so a game grown from a FEN numbers correctly
-    moveNo: parseInt(fen.split(" ")[5] || "1", 10),
-  });
-  el.pgnInput.value = gamePgn();   // sharing / re-importing works like a pasted game
-  renderMoveList();
-  renderShareBar();
-  renderModeUi();                  // the first committed move unlocks Analyze (solo)
-  goto(state.moves.length);
-  if (botActive()) afterBotPly(c);
-  return true;
-}
-
-// A committed move ended a review's validity: the game it reviewed no longer exists.
-function invalidateReview() {
-  if (!state.reviewed && !state.review) return;
-  state.reviewed = false;
-  state.review = null;
-  updateRetry([]);
-  clearMoments();
-  el.reviewBtn.textContent = "Analyze game";
-  el.summary.classList.add("hidden");
-  el.accStrip.classList.add("hidden");
-  el.phases.classList.add("hidden");
-  el.graphCard.classList.add("hidden");
-  el.timeCard.classList.add("hidden");
-  el.timeNote.classList.add("hidden");
-  el.coachCard.classList.add("hidden");
-  if (el.cardBtn) el.cardBtn.classList.add("hidden");
-  if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
-  window.__card = null;
-}
-
-// After any committed ply of a bot game: is it over, and whose turn is it?
-function afterBotPly(c) {
-  if (!botActive()) return;
-  const bot = state.bot;
-  if (c.isGameOver()) {
-    let result = "1/2-1/2", note = "Draw";
-    if (c.isCheckmate()) {
-      const winner = c.turn() === "w" ? "b" : "w";
-      result = winner === "w" ? "1-0" : "0-1";
-      note = (winner === bot.color ? "You won" : "Stockfish won") + " by checkmate";
-    } else if (c.isStalemate()) note = "Draw by stalemate";
-    else if (c.isThreefoldRepetition()) note = "Draw by repetition";
-    else if (c.isInsufficientMaterial()) note = "Draw — insufficient material";
-    endBotGame(result, note);
-  } else if (c.turn() !== bot.color) {
-    botMove();
-  }
-}
-
-function endBotGame(result, note) {
-  const bot = state.bot;
-  if (!bot || bot.over) return;
-  bot.over = true;
-  bot.note = note;
-  state.headers.Result = result;
-  state.headers.Termination = note;
-  el.pgnInput.value = gamePgn();
-  renderHeader();
-  renderModeUi();     // review button unlocks, eval bar and live panel come back
-  renderReadout();
-  renderShareBar();
-  restartLive();
-}
-
-// A PGN of the game grown on the board, so share links and re-imports just work.
-function gamePgn() {
-  const h = state.headers || {};
-  const tags = [];
-  for (const k of ["White", "Black", "Date", "Result", "Termination"]) {
-    if (h[k]) tags.push("[" + k + ' "' + String(h[k]).replace(/"/g, "") + '"]');
-  }
-  if (state.startFen !== DEFAULT_FEN) tags.push('[SetUp "1"]', '[FEN "' + state.startFen + '"]');
-  let body = "";
-  state.moves.forEach((m, i) => {
-    if (m.color === "w") body += (body ? " " : "") + m.moveNo + ". " + m.san;
-    else body += (i === 0 ? m.moveNo + "... " : " ") + m.san;
-  });
-  if (h.Result && h.Result !== "*") body += (body ? " " : "") + h.Result;
-  return tags.join("\n") + "\n\n" + body + "\n";
-}
-
-// ---------- live engine ----------
-// Debounced + generation-guarded so rapid navigation never overlaps engine
 // searches (overlapping stop/position/go corrupts the WASM engine).
 let liveGen = 0;
 let liveTimer = null;
@@ -1843,17 +1607,17 @@ let explorerTimer = null, explorerGen = 0;
 const explorerCache = new Map();   // "fen|band" -> normalized result, for this session
 
 function explorerVisible() {
-  // Silent during a competitive bot game and in a hidden tab — the same courtesies the
-  // live engine panel keeps — and on the bare opening board with nothing loaded. A game,
-  // an exploration line, or a position pasted as a FEN all count as something to look up.
-  if (!state.booted || document.hidden || botActive()) return false;
-  return state.moves.length > 0 || !!state.explore || state.startFen !== DEFAULT_FEN;
+  if (!state.booted || document.hidden) return false;
+  if (!state.moves.length) return !!state.explore || state.startFen !== DEFAULT_FEN;
+  const phase = state.moves[state.ply]?.phase || phaseOf(currentFen(), state.ply + 1, 12);
+  return phase === "opening" || currentFen().split(" ")[0].replace(/[^a-z]/gi, "").length <= 7;
 }
 
 function refreshExplorer() {
   clearTimeout(explorerTimer);
   const gen = ++explorerGen;
-  if (!explorerVisible()) { el.explorerCard.classList.add("hidden"); return; }
+  $("explorerBtn").classList.add("hidden");
+  if (!explorerVisible()) { el.explorerCard.hidePopover(); return; }
   const fen = currentFen();
   const band = RATING_BANDS.find((b) => b.id === state.explorerBand) || RATING_BANDS[1];
   const key = fen + "|" + band.id;
@@ -1866,7 +1630,7 @@ function refreshExplorer() {
       explorerCache.set(key, data);
       if (gen === explorerGen) renderExplorer(data, fen);
     } catch (e) {
-      if (gen === explorerGen) el.explorerCard.classList.add("hidden");   // a bonus, so it just leaves
+      if (gen === explorerGen) el.explorerCard.hidePopover();
     }
   }, 260);
 }
@@ -1875,7 +1639,8 @@ const pct = (x) => Math.round(x * 100);
 const fmtCount = (n) => (n >= 10000 ? Math.round(n / 1000) + "k" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
 
 function renderExplorer(data, fen) {
-  el.explorerCard.classList.remove("hidden");
+  $("explorerBtn").classList.remove("hidden");
+  $("explorerBtn").textContent = data.kind === "tablebase" ? "Tablebase" : "Opening explorer";
   if (data.kind === "tablebase") renderTablebase(data, fen);
   else renderOpeningExplorer(data, fen);
   el.explorerBody.querySelectorAll(".exrow").forEach((btn) =>
@@ -1935,10 +1700,7 @@ function initExplorerUi() {
   };
 }
 
-// ---------- visual position editor / confirm-board (fed by js/boardscan.js) ----------
-// The always-correct half of screenshot import: whatever the scan guesses, you land
-// here to fix any square before analysing. Useful on its own too — set up any position
-// by hand, which pasting a FEN string never made pleasant.
+// Manual position editor
 const EDIT_PIECES = ["K", "Q", "R", "B", "N", "P", "k", "q", "r", "b", "n", "p"];
 function fenToGrid(fen) {
   return fen.split(" ")[0].split("/").map((fr) => {
@@ -2014,40 +1776,13 @@ function analyzeEditor() {
   drawBoard();
 }
 
-// Read a chosen / pasted image, run the recognizer, and open the confirm-board on its
-// guess. Every failure still lands on the editor, so the feature never dead-ends.
-async function handleScanFile(file) {
-  if (!file) return;
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => {
-      const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url;
-    });
-    const scan = await scanBoard(img);
-    if (!scan.plausible) {
-      // A garbage read (uncropped screenshot, a piece set we don't have): don't prefill
-      // 64 wrong squares — start empty and say plainly what a readable image looks like.
-      openEditor(emptyGrid(),
-        "Couldn't read that image. It needs to be cropped to JUST the 8×8 board — no app window, coordinates ring, or borders. Try a tighter crop, or build the position by hand below.");
-      return;
-    }
-    openEditor(scan.grid,
-      "Read " + scan.occupied + " pieces. Fix any square it got wrong, set who's to move, then analyze.");
-  } catch (e) {
-    openEditor(emptyGrid(), "Couldn't read that image. Set the position up by hand, then analyze.");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 function restartLive() {
   clearTimeout(liveTimer);
   // The human-move panel follows the same board position, but not the engine on/off
   // toggle — someone who muted the engine may still want the opening stats — so it
   // refreshes here, before the live-engine guard below.
   refreshExplorer();
-  // botActive: no engine commentary during a competitive game.
-  if (!state.booted || !state.live || state.reviewing || document.hidden || botActive()) return;
+  if (!state.booted || !state.live || state.reviewing || document.hidden) return;
   const gen = ++liveGen;
   liveTimer = setTimeout(async () => {
     if (gen !== liveGen || state.reviewing || !state.live || document.hidden) return;
@@ -2098,7 +1833,7 @@ function renderLive(fen, lines) {
 
 // ---------- review ----------
 async function runReview() {
-  if (!state.moves.length || !state.booted || state.reviewing || botActive()) return;
+  if (!state.moves.length || !state.booted || state.reviewing) return;
 
   // A review is a pure function of (game, depth, engine), so the same game at the same
   // depth never has to be analysed twice. Re-opening a game used to re-run ~100 engine
@@ -2121,7 +1856,7 @@ async function runReview() {
   const total = moves.length + 1;
   el.reviewError.classList.add("hidden");
   el.progressTxt.textContent = "Preparing analysis…";
-  el.depthSel.disabled = el.botStart.disabled = el.botRematch.disabled = true;
+  el.depthSel.disabled = true;
   let res;
   try {
     const cached = await getCached(key);
@@ -2151,9 +1886,9 @@ async function runReview() {
   } finally {
     for (const e of extras) e.quit();
     $("retryStart").disabled = false;
-    el.depthSel.disabled = el.botStart.disabled = el.botRematch.disabled = false;
+    el.depthSel.disabled = false;
     state.reviewing = false;
-    el.reviewBtn.disabled = !state.moves.length || !state.booted || botActive();
+    el.reviewBtn.disabled = !state.moves.length || !state.booted;
     el.reviewBtn.textContent = state.reviewed ? "Reanalyze" : "Analyze game";
     el.reviewBtn.classList.remove("cancel");
     el.progress.classList.add("hidden");
@@ -2183,69 +1918,13 @@ function applyReview(res, fromCache) {
   state.reviewed = true;
   window.__moves = res.moves;        // test hook: lets the suite read classifications + motifs
   window.__fromCache = fromCache;    // test hook: did this review come back without the engine?
-  if (el.cardBtn) el.cardBtn.classList.remove("hidden");   // there is a report to share now
-  if (el.cardCopyBtn && canCopyImages()) el.cardCopyBtn.classList.remove("hidden");
   renderSummary();
   renderMoments("both");
+  showMoveView(false);
   renderMoveList();
   goto(state.ply);
 }
 
-// ---------- shareable report card ----------
-// A PNG of how the game went, for posting. Drawn rather than screenshotted: see js/card.js.
-async function buildCard() {
-  const canvas = document.createElement("canvas");
-  drawCard(canvas, { headers: state.headers, moves: state.moves, review: state.review });
-  window.__card = { w: canvas.width, h: canvas.height, url: canvas.toDataURL("image/png") };  // test hook
-  return new Promise((res) => canvas.toBlob(res, "image/png"));
-}
-
-async function saveCard() {
-  const blob = await buildCard();
-  if (!blob) return;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = cardName(state.headers);
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  chip(el.cardBtn, "Saved ✓", "Save image");
-}
-
-// Straight to the clipboard, so the card can be pasted into a chat without ever
-// becoming a file. The write MUST happen in the click's own task: browsers only honour
-// a clipboard write while the user gesture is still live, so awaiting the blob first and
-// writing after would be rejected on Safari. Hence the Promise is handed to
-// ClipboardItem, which is allowed to resolve later.
-async function copyCard() {
-  if (!canCopyImages()) return;
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": buildCard() })]);
-    chip(el.cardCopyBtn, "Copied ✓", "Copy image");
-  } catch (e) {
-    // Some browsers reject a Promise payload; retry with a resolved blob.
-    try {
-      const blob = await buildCard();
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      chip(el.cardCopyBtn, "Copied ✓", "Copy image");
-    } catch (e2) {
-      chip(el.cardCopyBtn, "Blocked", "Copy image");
-    }
-  }
-}
-
-// Firefox only grew ClipboardItem recently, and it needs a secure context. Rather than
-// offer a button that silently fails, don't offer it.
-const canCopyImages = () =>
-  typeof ClipboardItem !== "undefined" && !!(navigator.clipboard && navigator.clipboard.write);
-
-// Briefly confirm on a button, then put its label back.
-let chipTimer2 = null;
-function chip(btn, on, off) {
-  btn.textContent = on;
-  clearTimeout(chipTimer2);
-  chipTimer2 = setTimeout(() => { btn.textContent = off; }, 1800);
-}
 
 // ---------- engine boot ----------
 const ENGINE_URL = () => new URL("../vendor/stockfish/stockfish-18-lite-single.js", import.meta.url);
@@ -2273,7 +1952,6 @@ async function boot() {
   el.engineStatus.textContent = "ready";
   el.engineStatus.classList.add("ok");
   el.reviewBtn.disabled = !state.moves.length;
-  renderModeUi();
   restartLive();
 }
 
@@ -2297,6 +1975,11 @@ function bind() {
       drawEvalGraph();
     };
   }
+  for (const button of document.querySelectorAll("#gameStats .statsSwitch button")) {
+    button.onclick = () => showStats(button.getAttribute("aria-controls"));
+  }
+  $("showMoves").onclick = () => showMoveView(false);
+  $("showMoments").onclick = () => showMoveView(true);
   $("jumpError").onclick = jumpError;
   el.reviewBtn.onclick = () => {
     if (!state.reviewing) return runReview();
@@ -2304,36 +1987,8 @@ function bind() {
     el.reviewBtn.disabled = true;
     el.reviewBtn.textContent = "Cancelling…";
   };
-  if (el.cardBtn) el.cardBtn.onclick = saveCard;
-  if (el.cardCopyBtn) el.cardCopyBtn.onclick = copyCard;
-
-  // ---- modes ----
-  document.querySelectorAll(".modetab").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
-  const pickSide = (c) => {
-    state.botPick = c;
-    el.pickWhite.classList.toggle("on", c === "w");
-    el.pickBlack.classList.toggle("on", c === "b");
-  };
-  el.pickWhite.onclick = () => pickSide("w");
-  el.pickBlack.onclick = () => pickSide("b");
-  BOT_LEVELS.forEach((l, i) => {
-    const o = document.createElement("option");
-    o.value = i;
-    o.textContent = l.label;
-    el.botElo.appendChild(o);
-  });
-  el.botElo.value = "4";   // ≈1200 — a humble default beats an insulting one
-  el.botStart.onclick = startBot;
-  el.botRematch.onclick = () => { if (state.mode === "bot") startBot(); };
-  el.botResign.onclick = () => {
-    if (!botActive()) return;
-    endBotGame(state.bot.color === "w" ? "0-1" : "1-0", "You resigned");
-  };
-  el.soloReset.onclick = () => loadGame({ headers: {}, moves: [], startFen: DEFAULT_FEN });
   initExplorerUi();
 
-  // ----- screenshot scan + position editor -----
-  el.scanFile.onchange = (e) => { handleScanFile(e.target.files[0]); e.target.value = ""; };
   el.scanBtn.onclick = () => openEditor(emptyGrid(),
     "Build a position: pick a piece and click squares. Choose ⌫ to erase. Set who's to move, then analyze.");
   el.edWhite.onclick = () => { if (state.editor) { state.editor.stm = "w"; renderEditor(); } };
@@ -2343,15 +1998,6 @@ function bind() {
   el.edStart.onclick = () => { if (state.editor) { state.editor.grid = fenToGrid(DEFAULT_FEN); renderEditor(); } };
   el.edAnalyze.onclick = analyzeEditor;
   el.edCancel.onclick = closeEditor;
-  // Paste an image straight onto the page (⌘V a screenshot) to scan it. Only image
-  // items are intercepted, so pasting a PGN into its box still works normally.
-  window.addEventListener("paste", (e) => {
-    const items = (e.clipboardData && e.clipboardData.items) || [];
-    for (const it of items) {
-      if (it.type && it.type.startsWith("image/")) { handleScanFile(it.getAsFile()); e.preventDefault(); break; }
-    }
-  });
-
   $("loadPgn").onclick = () => {
     const txt = el.pgnInput.value.trim();
     if (!txt) return;
@@ -2413,6 +2059,7 @@ function bind() {
     return Math.max(1, Math.min(n, 1 + Math.floor(fraction * n)));
   };
   el.evalGraph.addEventListener("click", e => {
+    if (!state.reviewed) return;
     const r = el.evalGraph.getBoundingClientRect();
     openReviewedMove(Math.round((e.clientX - r.left) * state.moves.length / r.width));
   });
@@ -2429,7 +2076,6 @@ function bind() {
     if (state.sound) playMoveSound({ san: "e4" }); // preview the sound when enabling
   };
   el.shareBtn.onclick = copyShareLink;
-  if (el.shareBtn2) el.shareBtn2.onclick = copyShareLink;
   // Pasting a share link into an already-open tab should load that game.
   window.addEventListener("hashchange", () => { loadFromHash(); });
 
@@ -2441,14 +2087,13 @@ function bind() {
   };
 
   document.addEventListener("keydown", (e) => {
-    if ($("retry").open || e.target.tagName === "SELECT") return;
-    if (e.target.matches(".modetab") && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
-      const tabs = [...document.querySelectorAll(".modetab")];
-      const index = tabs.indexOf(e.target) + (e.key === "ArrowLeft" ? -1 : 1);
-      tabs[(index + tabs.length) % tabs.length].focus();
-      e.preventDefault();
+    if (e.key === "Escape" && state.moves.length && !el.impBody.classList.contains("hidden")) {
+      closeEditor();
+      setImportOpen(false);
       return;
     }
+    if (document.querySelector(":popover-open")) return;
+    if ($("retry").open || e.target.tagName === "SELECT") return;
     if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
     // While explaining, the arrows drive the walk-through, not the game.
     if (state.explain) {
@@ -2464,168 +2109,27 @@ function bind() {
     else if (e.key === "f") $("bFlip").click();
   });
 
-  initColumnResizers();
-  initCollapsibleStats();
-}
-
-// ---------- resizable desktop columns ----------
-function initColumnResizers() {
-  const grid = document.querySelector(".grid");
-  const handles = document.querySelectorAll(".col-resizer");
-  if (!grid || !handles.length) return;
-
-  const DEF = [42, 29, 29];
-  const MIN = [26, 20, 20];
-  let cols = [...DEF];
-
-  const apply = (save) => {
-    grid.style.setProperty("--col-left", cols[0].toFixed(2) + "fr");
-    grid.style.setProperty("--col-mid", cols[1].toFixed(2) + "fr");
-    grid.style.setProperty("--col-right", cols[2].toFixed(2) + "fr");
-    if (save) {
-      try { localStorage.setItem("ca_cols", JSON.stringify(cols)); } catch (e) { /* private mode */ }
-    }
-  };
-
-  try {
-    const saved = JSON.parse(localStorage.getItem("ca_cols") || "null");
-    if (Array.isArray(saved) && saved.length === 3 &&
-        saved.every((n, i) => typeof n === "number" && isFinite(n) && n >= MIN[i])) {
-      const sum = saved[0] + saved[1] + saved[2];
-      if (Math.abs(sum - 100) < 1) cols = saved;
-    }
-  } catch (e) { /* ignore */ }
-  apply(false);
-
-  let raf = 0;
-  const redrawGraphs = () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; drawEvalGraph(); drawTimeGraph(); });
-  };
-
-  const nudge = (splitIdx, deltaPct) => {
-    const a = splitIdx === 1 ? 0 : 1;
-    const b = a + 1;
-    const pair = cols[a] + cols[b];
-    const na = Math.max(MIN[a], Math.min(pair - MIN[b], cols[a] + deltaPct));
-    cols[a] = na;
-    cols[b] = pair - na;
-    apply(true);
-    redrawGraphs();
-  };
-
-  for (const h of handles) {
-    const split = +h.dataset.split;
-    h.addEventListener("dblclick", () => { cols = [...DEF]; apply(true); redrawGraphs(); });
-    h.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft") { nudge(split, -2); e.preventDefault(); e.stopPropagation(); }
-      else if (e.key === "ArrowRight") { nudge(split, 2); e.preventDefault(); e.stopPropagation(); }
-      else if (e.key === "Home") { cols = [...DEF]; apply(true); redrawGraphs(); e.preventDefault(); e.stopPropagation(); }
-    });
-    h.addEventListener("pointerdown", (ev) => {
-      if (ev.button > 0) return;
-      ev.preventDefault();
-      const rect = grid.getBoundingClientRect();
-      const usable = rect.width - 28; // minus two 14px gutters
-      if (usable <= 0) return;
-      const startX = ev.clientX;
-      const startCols = [...cols];
-      const a = split === 1 ? 0 : 1;
-      const b = a + 1;
-      const pair = startCols[a] + startCols[b];
-
-      h.classList.add("dragging");
-      document.body.classList.add("col-resizing");
-
-      const onMove = (m) => {
-        const dxPct = ((m.clientX - startX) / usable) * 100;
-        const na = Math.max(MIN[a], Math.min(pair - MIN[b], startCols[a] + dxPct));
-        cols[a] = na;
-        cols[b] = pair - na;
-        apply(false);
-        redrawGraphs();
-      };
-      const onUp = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-        h.classList.remove("dragging");
-        document.body.classList.remove("col-resizing");
-        apply(true);
-        redrawGraphs();
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-    });
+  $("closeImport").onclick = () => setImportOpen(false);
+  for (const button of document.querySelectorAll("#views button")) {
+    button.onclick = () => selectView(button.dataset.view);
   }
 }
 
-// ---------- collapsible statistics cards ----------
-function initCollapsibleStats() {
-  const cards = document.querySelectorAll(".rightcol .statcard");
-  if (!cards.length) return;
-
-  let collapsed = new Set();
-  try {
-    const saved = JSON.parse(localStorage.getItem("ca_collapsed") || "[]");
-    if (Array.isArray(saved)) collapsed = new Set(saved);
-  } catch (e) { /* ignore */ }
-
-  const save = () => {
-    try { localStorage.setItem("ca_collapsed", JSON.stringify([...collapsed])); } catch (e) { /* ignore */ }
-  };
-
-  for (const card of cards) {
-    const btn = card.querySelector(".stathead");
-    if (!btn) continue;
-    const isCollapsed = collapsed.has(card.id);
-    card.classList.toggle("collapsed", isCollapsed);
-    btn.setAttribute("aria-expanded", String(!isCollapsed));
-    btn.addEventListener("click", () => {
-      const next = !card.classList.contains("collapsed");
-      card.classList.toggle("collapsed", next);
-      btn.setAttribute("aria-expanded", String(!next));
-      if (next) collapsed.add(card.id); else collapsed.delete(card.id);
-      save();
-      if (!next) {
-        if (card.id === "graphCard") drawEvalGraph();
-        if (card.id === "timeCard") drawTimeGraph();
-      }
-    });
+function selectView(view) {
+  workspace.dataset.view = view;
+  for (const button of document.querySelectorAll("#views button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === view));
   }
+  if (view === "stats") { drawEvalGraph(); drawTimeGraph(); }
 }
 
-// build legend once
-function buildLegend() {
-  const box = $("legend");
-  const notes = {
+const classNotes = {
     brilliant: "A strong sacrifice", great: "A critical find", best: "The engine’s top choice",
     excellent: "Close to the best move", good: "A solid alternative", book: "Known opening theory",
     inaccuracy: "A small loss of chances", mistake: "A costly move", blunder: "A major swing",
-  };
-  for (const k of CLASS_ORDER) {
-    const it = document.createElement("div");
-    it.className = "legitem";
-    it.innerHTML = '<span class="g" style="background:var(' + CLASSES[k].v + ')">' + glyphSvg(k) +
-      "</span><strong>" + CLASSES[k].label + "</strong><span>" + notes[k] + "</span>";
-    box.appendChild(it);
-  }
-}
-
-// Keep the same interactive coach beside the board on desktop and below it on smaller screens.
-const wideCoach = matchMedia("(min-width:1121px)");
-function placeCoach() {
-  const coach = document.querySelector(".coach");
-  if (wideCoach.matches) document.querySelector(".rightcol").prepend(coach);
-  else document.querySelector(".boardcard").after(coach);
-}
-wideCoach.addEventListener("change", placeCoach);
-placeCoach();
-
+};
 // ---------- init ----------
 bind();
-buildLegend();
 el.depthSel.value = String(state.reviewDepth);
 el.linesSel.value = String(state.liveLines);
 // A shared #g= / #z= / #pgn= / #fen= link loads that game; otherwise start empty.

@@ -85,13 +85,9 @@ ok("both players get a provisional game-rating band",
   est.length === 2 && est.every((t) => /≈ \d{3,4}–\d{3,4}/.test(t) && /provisional/i.test(t)),
   est.join(" | ") || "none");
 
-// The plain-English "what to work on" card appears after a review, with real advice.
-const coach = await page.evaluate(() => {
-  const c = document.getElementById("coachCard");
-  return { hidden: c.classList.contains("hidden"), text: c.textContent.replace(/\s+/g, " ").trim() };
-});
-ok("the 'what to work on' summary appears after review",
-  !coach.hidden && /Work on|clean game/i.test(coach.text), JSON.stringify(coach.text).slice(0, 160));
+ok("standalone coaching summary removed", !await page.locator("#coachCard").count());
+ok("games without clocks default to breakdown and disable timing",
+  await page.isVisible("#gameStats #counts") && await page.isDisabled("#showTiming"));
 
 // The breakdown marks are SVGs (font glyphs sat off-centre, each in its own way).
 const glyphs = await page.evaluate(() => ({
@@ -135,10 +131,20 @@ ok("still no horizontal overflow", noOverflow);
 
 await page.screenshot({ path: SHOT + "layout-laptop.png" });
 
+await page.setViewportSize({width:1366,height:768});
+await page.evaluate(() => window.scrollTo(0,0));
+const engineBox = () => page.locator("#live").boundingBox();
+const movesBox = await engineBox();
+await page.click("#showMoments");
+const momentsBox = await engineBox();
+ok("live engine stays fully visible in both move views at laptop size",
+  movesBox.y === momentsBox.y && momentsBox.y + momentsBox.height <= 768 &&
+  await page.evaluate(() => window.scrollY === 0));
+await page.click("#showMoves");
 await page.click("#jumpError");
 const firstError = await page.evaluate(() => window.__moves.findIndex(m => ["mistake", "blunder"].includes(m.cls)) + 1);
-ok("shortcut opens the first mistake beside the board",
-  await page.isVisible(".rightcol .coach #moveLesson") &&
+ok("shortcut opens the first mistake below the board",
+  await page.isVisible(".boardcard + .coach #moveLesson") &&
   Number(await page.getAttribute(".mv.active", "data-ply")) === firstError);
 await page.click("#jumpError");
 ok("shortcut advances to another mistake", Number(await page.getAttribute(".mv.active", "data-ply")) > firstError);

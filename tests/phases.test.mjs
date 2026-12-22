@@ -18,6 +18,9 @@ await review(page, "12");
 const rows = () => page.evaluate(() =>
   [...document.querySelectorAll("#phaseRows .phaserow")].map((r) => r.querySelector(".pl").textContent));
 
+t.ok("breakdown opens first", await page.isVisible("#counts") && !await page.isVisible("#phases"));
+await page.click("#showPhases");
+t.ok("phase view replaces breakdown", !await page.isVisible("#counts") && await page.isVisible("#gameStats #phaseRows"));
 t.ok("the phase card is shown",
   await page.evaluate(() => !document.getElementById("phases").classList.contains("hidden")), "phases hidden");
 

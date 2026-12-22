@@ -12,12 +12,17 @@ t.ok("handles a Black advantage reversal", momentLabel({color:"b",bestCpWhite:-2
 const {browser,page,errors}=await open();
 await loadPgn(page,"1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 4. Bc4 Bc5 5. d3 Qh4 6. Nf3 Qxf2# 0-1");
 await review(page);
+await page.click("#showMoments");
 await page.click('#moments [data-side="w"]');
 const row=page.locator('.moment[data-ply="5"]');
 t.ok("shows the queen loss and best move", /Qxe5.*White.*Better/.test(await row.textContent()));
 await row.click();
-t.ok("selecting a moment opens the matching lesson", await page.isVisible('.mv.active[data-ply="5"]') &&
+t.ok("selecting a moment opens the matching lesson", await page.locator('.mv.active[data-ply="5"]').count() === 1 &&
   await page.isVisible("#showReply") && await row.getAttribute("aria-current")==="step");
+await page.click("#showMoves");
+t.ok("moves restores the selected ply", await page.isVisible('.mv.active[data-ply="5"]') && !await page.isVisible("#moments"));
+await page.click("#showMoments");
+t.ok("switching preserves the filter", await page.getAttribute('#moments [data-side="w"]',"aria-pressed")==="true");
 await page.click("#assessBest");
 t.ok("opens the stronger line",await page.isVisible("#explainBar"));
 await page.click("#explainDone");
@@ -28,6 +33,7 @@ t.ok("white mistakes disappear", !await row.count());
 await loadPgn(page,"1. d4 d5 2. c4 e6 *");
 t.ok("loading a game clears the old panel", !await page.isVisible("#moments") && !await page.locator(".moment").count());
 await review(page);
+await page.click("#showMoments");
 t.ok("clean game has an empty state", /No missed moves/.test(await page.textContent("#momentHint")));
 t.ok("no browser errors",!errors.length,errors.join());
 await browser.close();

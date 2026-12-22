@@ -81,9 +81,11 @@ await page.setViewportSize({width: 375, height: 800});
 await page.click('.mv[data-ply="6"]');
 const mate = await page.textContent("#consequence");
 t.ok("explains a Black mistake from White’s perspective", /White delivers checkmate with Qxf7#/.test(mate), mate);
-t.ok("mobile lesson fits without inner scrolling", await page.evaluate(() => {
+t.ok("mobile lesson and actions fit without scrolling", await page.evaluate(() => {
   const card = document.querySelector(".coach");
-  return card.scrollHeight <= card.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth;
+  const fits = card.scrollHeight <= card.clientHeight + 1;
+  const visible = document.getElementById("assessBest").getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom;
+  return fits && visible && document.documentElement.scrollWidth <= innerWidth;
 }));
 await page.locator(".coach").screenshot({path:"tests/tmp/lesson.png"});
 t.ok("no uncaught page errors", errors.length === 0, errors.slice(0, 3).join(" || ") || "clean");

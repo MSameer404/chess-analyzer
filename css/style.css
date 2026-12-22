@@ -204,7 +204,7 @@ select#depthSel{width:100%}
 .col-resizer:focus-visible{outline:none}
 body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:none !important}
 
-.rightcol:has(#summary:not(.hidden)) .legendcard{display:none}
+.rightcol:has(#gameStats:not(.hidden)) .legendcard{display:none}
 /* Smaller desktop & tablet: two columns (board + analysis) with statistics below. */
 @media (max-width:1120px){
   .grid{grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:14px;align-items:stretch}
@@ -212,7 +212,7 @@ body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:n
   .leftcol{grid-column:1}
   .midcol{grid-column:2}
   .rightcol{grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
-  .rightcol .advice{grid-column:1 / -1}
+  #graphCard,#timeChartCard,#gameStats{grid-column:1 / -1}
   .legendcard{grid-column:1 / -1}
 }
 /* Mobile: single-column stacked layout in reading priority. */
@@ -223,7 +223,7 @@ body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:n
   .midcol > *{order:1}
   .rightcol > *{order:2}
   .leftcol .sharebar{order:3}
-  .legendcard{order:3}
+  .legendcard{order:2}
 }
 
 /* ============ board ============ */
@@ -438,7 +438,7 @@ body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:n
 .bestlink{cursor:pointer;color:var(--accent-ink);font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:.22em}
 .bestlink:hover{text-decoration-style:solid}
 .graphcard{padding:12px 16px 14px}   /* spacing comes from the column gap */
-.evalgraph{width:100%;height:110px;display:block;cursor:pointer;border-radius:var(--r-sm)}
+.evalgraph{width:100%;height:124px;display:block;cursor:pointer;border-radius:var(--r-sm)}
 .evchip{font-size:12.5px;font-weight:700;background:var(--panel2);
   border-radius:3px;padding:2px 7px;min-width:50px;text-align:center;flex:none}
 .coach .evchip{background:var(--panel2)}
@@ -451,9 +451,10 @@ body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:n
 .tinysel{padding:4px 8px;font-size:13px;min-height:30px}
 
 /* ============ accuracy by phase ============ */
-.phases{container-type:inline-size;padding:12px 16px 14px}
+.phases{container-type:inline-size;padding:6px 0}
 .phases .chead{display:grid;grid-template-columns:1fr 84px 84px;gap:12px;margin-bottom:4px;padding:0 2px}
 .phases .chead span{width:auto;text-align:right}
+.phases .chead span:first-child{text-align:left}
 .phaserows{display:flex;flex-direction:column}
 .phaserow{display:grid;grid-template-columns:1fr 84px 84px;gap:12px;align-items:baseline;
   font-size:13.5px;padding:6px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
@@ -554,10 +555,6 @@ body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:n
 .editerr{color:var(--blunder);font-size:14px}
 
 /* ============ "what to work on" coach summary ============ */
-.advice{padding:12px 16px 14px}
-.coachbody .advp{font-size:13.5px;line-height:1.55;color:var(--ink);margin:0 0 8px}
-.coachbody .advp:last-child{margin-bottom:0}
-.coachbody .advp+.advp{padding-top:9px;border-top:1px solid var(--line)}
 
 /* ============ legend / footer ============ */
 .legendcard{padding:12px 16px 14px}
@@ -770,7 +767,6 @@ button.assess-best{background:transparent;text-align:left}
 .moment[aria-current=step]{background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
 @media(max-width:760px){
   .midcol > .review{order:0}
-  .rightcol > #moments{order:0}
 }
 
 /* Game clock comparison */
@@ -786,7 +782,8 @@ button.assess-best{background:transparent;text-align:left}
 #timeDashboard button:hover{background:var(--panel2)}
 #timeDashboard summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
 #timeDashboard p{color:var(--muted);margin:8px 0;font-size:12.5px}
-.timeCaption{margin-top:14px;justify-content:space-between;flex-wrap:wrap;gap:4px}
+#timeGraph{height:96px}
+#timeReading{min-height:18px;margin-bottom:4px}
 #timeReading{font-size:12px;color:var(--accent-ink);font-weight:600}
 #reviewError{color:var(--ink);border-left:3px solid var(--blunder);padding:6px 10px;font-size:14px}
 .advp,.timenote,.rsub,.sharetxt{overflow-wrap:anywhere}
@@ -799,4 +796,344 @@ button.assess-best{background:transparent;text-align:left}
   .explain-txt{order:-1;flex:1 0 100%;overflow-x:auto;text-overflow:clip;padding:5px 0}
   .explainbar .stepbtn{flex:1}
 }
-.timeCaption:has(+ .hidden){display:none}
+
+/* Shared statistics panel. Keep both selectors in place as the game loads. */
+#gameStats{padding:10px 12px;min-width:0;container-type:inline-size}
+#gameStats .statsSwitch{grid-template-columns:repeat(3,minmax(0,1fr))}
+#gameStats .statsSwitch button{text-wrap:balance;overflow-wrap:anywhere}
+@container (max-width:328px){
+  #gameStats .statsSwitch button{font-size:12px;padding-inline:1px}
+}
+.statsSwitch{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:var(--panel2);
+  border-radius:8px;padding:3px;margin-bottom:6px}
+.statsSwitch button{padding:4px;min-height:32px;font-size:13px;font-weight:600;line-height:1.25}
+.statsSwitch button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.statsSwitch button:disabled{opacity:.65}
+#summary .chead{gap:8px;margin:0;padding:0}
+#counts{gap:1px}
+#counts .countrow{min-height:21px;font-size:13px}
+#counts .g{width:17px;height:17px}
+#gameStats :is(.ratingnote,.motifnote,.timenote){font-size:12px;line-height:1.35;margin:6px 0 0}
+#timeDashboard :is(th,td){padding:4px 2px}
+#timeDashboard table{margin:4px 0}
+#timeDashboard button{min-height:22px;padding:0 2px}
+@media(min-width:1121px){
+  .topbar{min-height:54px;margin-bottom:9px}
+  .import:has(#impBar:not(.hidden)){margin-bottom:9px;padding:3px 10px}
+  .leftcol,.midcol,.rightcol{gap:8px}
+  .grid .card{padding:9px 12px}
+  .grid .statbody{margin-top:4px}
+  .grid .stathead .sectlabel{padding:0;line-height:1.3}
+  .grid .phaserow{padding:12px 2px;line-height:1.3}
+  .phases .chead{margin:0}
+  #evalGraph{height:clamp(80px,15dvh,180px)}
+  #timeGraph{height:clamp(64px,12dvh,150px)}
+  #timeChartCard{position:relative}
+  #timeReading{margin:0;min-height:0}
+  #timeReading:empty{display:none}
+  .review{gap:6px}
+  .review :is(.big,#retryStart,select){min-height:34px;padding-block:5px}
+  .accstrip .a{padding:5px}
+  .accstrip .a b{font-size:21px}
+  .review .accstrip .player{margin-bottom:2px}
+  .accstrip .a .est .prov{display:inline}
+  .review .accstrip .a .est{font-size:11.5px}
+  .ghead{margin-bottom:4px}
+  .ghead h2{font-size:18px}
+  .boardrow .board{width:min(calc(100% - 30px),max(280px,calc(100dvh - 372px)))}
+  .rightcol #gameStats{padding:7px 10px}
+  #timeDashboard table{margin:1px 0}
+  #timeDashboard summary{font-size:12px}
+  #timeDashboard strong{font-size:12px}
+  #gameStats > :is(#summary,#timeCard){max-height:clamp(205px,calc(73dvh - 299px),440px);overflow:auto;scrollbar-width:thin}
+  #timeDashboard :is(th,td){padding:2px}
+  #counts .countrow{min-height:19px;line-height:1.3}
+  .statcard .stathead{min-height:0}
+  #timeChartCard .statbody{position:relative}
+  #timeReading:not(:empty){position:absolute;right:3px;top:2px;background:var(--panel);padding:0 4px;border-radius:3px;pointer-events:none}
+  .playerline.top{padding-bottom:4px}
+  .playerline.bot{padding-top:4px}
+  .controls{margin-top:4px}
+  .controls button{height:32px;min-height:32px}
+  .readout{min-height:32px}
+  .cglyph{width:32px;height:32px}
+  .assess{margin-top:5px;padding-top:5px}
+  #moveLesson p{margin:4px 0;line-height:1.35;font-size:13px}
+  .assess-best.clickable{margin:4px 0 0;padding:4px;min-height:28px}
+  .movescard:has(#showMoments:enabled){height:clamp(164px,calc(100dvh - 530px),460px)}
+  .movescard .movelist{max-height:none}
+  .mv{min-height:27px;padding-block:3px}
+  #momentList{gap:4px}
+  .moment{padding:4px 8px;gap:2px 6px;line-height:1.25}
+  .moment strong{font-size:13px}
+  .momentHint{margin:4px 0;line-height:1.3;font-size:12px}
+  .momentFilters button{min-height:25px;padding:2px}
+  .live-head,.live-foot{margin:0}
+  .liveline{padding-block:2px}
+}
+
+/* The two move views share a fixed footprint so the engine stays in place. */
+.movescard{display:flex;flex-direction:column;min-height:0}
+.moveToolbar{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.moveToolbar .statsSwitch{margin:0;flex:1;grid-template-columns:2fr 3fr}
+.moveToolbar button{white-space:nowrap}
+#moments,.movescard .movelist{overflow-y:auto;min-height:0;scrollbar-width:thin}
+#moments{max-height:340px}
+#moments .momentFilters{position:sticky;top:0;z-index:1}
+@container (max-width:320px){
+  .moveToolbar .statsSwitch button{font-size:12px}
+  .moveToolbar #jumpError{font-size:11px;padding:4px}
+  .moveToolbar #jumpError .ic{display:none}
+}
+@container (max-width:255px){.moveToolbar{flex-wrap:wrap}}
+@media(min-width:1121px){
+  .movescard:has(#showMoments:disabled) .movelist{max-height:clamp(148px,calc(100dvh - 492px),440px)}
+  .movescard #moments{max-height:none}
+}
+
+/* A loaded game's panel sizes depend on the viewport, never on review results. */
+html{scrollbar-gutter:stable}
+.reviewReady,.graphPending{display:none}
+.graphcard.pending .statbody{position:relative}
+.graphcard.pending canvas{visibility:hidden}
+.graphcard.pending .graphPending{display:grid;place-items:center;position:absolute;inset:0;
+  background:var(--panel2);border-radius:6px;padding:8px;color:var(--muted);text-align:center;font-size:13px}
+.analysis{
+  --review-height:246px;
+  --moves-height:305px;
+  --engine-height:208px;
+  --stats-height:365px;
+  --coach-height:258px;
+}
+.analysis .review{height:var(--review-height);grid-template-rows:auto auto 1fr;
+  align-content:start;overflow:auto;scrollbar-width:thin}
+.analysis .review :is(.reviewReady,#progress,#reviewError){grid-row:3;align-self:center}
+.analysis .review:has(#accStrip.hidden):has(#retryTools.hidden):has(#progress.hidden):has(#reviewError.hidden) .reviewReady{
+  display:grid;gap:6px;padding:12px;background:var(--panel2);border-radius:6px;font-size:13px;color:var(--muted)}
+.reviewReady strong{color:var(--ink)}
+.analysis .review:has(#progress:not(.hidden),#reviewError:not(.hidden)) :is(#retryTools,#accStrip){display:none}
+.analysis .review #retryTools{grid-row:3;align-self:center}
+.analysis .review #accStrip{grid-row:4}
+.analysis .review:has(#accStrip:not(.hidden)) {grid-template-rows:auto auto auto 1fr}
+.analysis .review:has(#accStrip:not(.hidden)) :is(#progress,#reviewError){grid-row:3/5}
+.analysis .review #retryTools{flex-wrap:nowrap}
+.analysis .review #retrySide{max-width:40%}
+.analysis .review .a{display:flex;flex-direction:column;justify-content:center}
+.analysis .movescard{height:var(--moves-height)}
+.analysis .movescard :is(.movelist,#moments){max-height:none;min-height:0}
+.analysis .live{height:var(--engine-height);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.analysis .livelines{min-height:0;overflow-y:auto;scrollbar-width:thin}
+.analysis .liveline{flex-shrink:0}
+.analysis .live-meta{min-width:0}
+.analysis #liveDepth{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.analysis :is(.legendcard,#gameStats){height:var(--stats-height);overflow:auto;scrollbar-width:thin}
+.analysis #gameStats{display:flex;flex-direction:column}
+.analysis #gameStats > :is(#summary,#timeCard,#phases){min-height:0;max-height:none;overflow:auto;scrollbar-width:thin}
+.analysis .statsSwitch{flex-shrink:0}
+.analysis .coach{height:var(--coach-height);max-height:none;scrollbar-width:thin}
+.analysis .coach > *{flex:none;min-width:0}
+.analysis .coach .assess{min-height:auto}
+.analysis .playerline{height:30px;overflow:hidden}
+.analysis #exploreBar{flex:none;padding:4px;margin:0 0 8px}
+.analysis .sharebar{height:98px;overflow:auto;align-content:start}
+.analysis .explorer{height:244px;overflow:auto}
+@media(min-width:1121px){
+  .analysis{
+    --review-height:214px;
+    --moves-height:clamp(164px,calc(100dvh - 530px),460px);
+    --engine-height:168px;
+    --stats-height:clamp(265px,calc(73dvh - 220px),510px);
+    --coach-height:244px;
+  }
+  .analysis .playerline{height:26px}
+  .analysis .legitem{padding:6px 0}
+  .analysis .review #retryStart{font-size:13px}
+}
+@media(max-width:760px){
+  .analysis{--coach-height:284px;--stats-height:390px}
+  .analysis .midcol > #explorerCard{order:4}
+}
+
+@media(min-width:761px) and (max-width:1120px){
+  .analysis .midcol:not(:has(#explorerCard:not(.hidden)))::after{content:"";height:244px}
+}
+.analysis .moveToolbar,.analysis .statsSwitch{flex-shrink:0}
+.analysis #jumpError:disabled{opacity:.6}
+.analysis .coach .explainbar{flex:none}
+.analysis .review #retryStart{min-width:0}
+.analysis .live-head,.analysis .live-foot{min-width:0;white-space:nowrap}
+.analysis #engineName{overflow:hidden;text-overflow:ellipsis}
+.analysis .live-meta{overflow:hidden}
+.analysis .live-head .toggle{flex:none}
+.analysis .explorer,.analysis .sharebar,.analysis .coach{overflow-anchor:none}
+
+/* Reuse the folded import strip for the game details above the board. */
+.impbar .ghead{display:flex;align-items:center;min-width:0;flex:1;gap:14px;margin:0}
+.impbar .ghead > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+.impbar .ghead h2{font-size:15px;letter-spacing:-.3px;flex-shrink:0;max-width:38%}
+.impbar:has(.ghead) .impbar-name{flex:0 1 auto;max-width:18%}
+@media(max-width:1120px){
+  .impbar:has(.ghead) .impbar-name{display:none}
+  .impbar .ghead{display:block}
+  .impbar .ghead h2{max-width:100%}
+  .impbar .ghmeta{display:none}
+  .impbar .opening{font-size:12px}
+}
+
+/* Reserve the coach and navigation first. The square board takes the
+   remaining height, capped by the column width. */
+.analysis{
+  --board-padding:8px;
+  --player-height:24px;
+  --control-height:34px;
+  --panel-gap:12px;
+  --board-limit:calc(100dvh - var(--workspace-top,110px) - var(--coach-height)
+    - 2 * var(--board-padding) - 2 * var(--player-height)
+    - var(--control-height) - var(--panel-gap) - 14px);
+}
+.analysis .boardcard{padding-block:var(--board-padding)}
+.analysis .boardcard .playerline{height:var(--player-height);padding-block:2px}
+.analysis .boardcard .controls{margin-top:4px}
+.analysis .boardcard .controls button{height:var(--control-height);min-height:0}
+.analysis .boardcard .boardrow #board{
+  flex:0 0 auto;width:min(calc(100% - 30px),max(160px,var(--board-limit)));
+}
+.analysis .coach{padding:9px 12px;container-type:inline-size}
+.analysis .coach .readout{min-height:32px}
+.analysis .coach .rsub{margin-top:0;line-height:1.3}
+.analysis .coach .assess{margin-top:5px;padding-top:5px;display:grid;
+  grid-template-columns:auto minmax(0,1fr);gap:5px 8px;align-items:center}
+.analysis .coach #moveLesson{display:contents}
+.analysis .coach .assess-note,.analysis .coach #moveLesson p{
+  grid-column:1/-1;font-size:13px;line-height:1.32;margin:0}
+.analysis .coach .assess-note:empty{display:none}
+.analysis .coach #takeaway{padding:4px 8px}
+.analysis .coach #showReply,.analysis .coach .assess-best{
+  grid-row:6;min-height:30px;margin:0;padding:4px 6px;font-size:12.5px;border:0}
+.analysis .coach .assess-best{grid-column:2;background:var(--panel2);gap:4px}
+.analysis .coach .assess-best:hover{background:var(--line)}
+.analysis .coach #moveLesson.hidden + .assess-best{grid-column:1/-1;grid-row:auto}
+.analysis .coach #showReply{grid-column:1}
+.analysis .coach .evchip{font-size:12px;padding:1px 3px;min-width:auto}
+@container (max-width:410px){
+  .analysis .coach .assess-best .cg,.analysis .coach .assess-best .evchip{display:none}
+  .analysis .coach .assess-best .preview-hint{font-size:12px}
+}
+@media(min-width:1121px){.analysis{--panel-gap:8px}}
+@media(max-width:760px){
+  .analysis{--panel-gap:10px}
+  .analysis .coach{padding:8px}
+}
+
+/* Keep short viewports usable without changing dimensions between moves. */
+.analysis .coach .assess{row-gap:4px}
+.analysis .coach #showReply,.analysis .coach .assess-best{grid-row:5}
+.analysis .coach .assess-note:empty + #moveLesson p:first-child{margin-top:0}
+@media(max-height:850px){
+  .wrap:has(.analysis) .topbar{min-height:46px;margin-bottom:6px}
+  .wrap:has(.analysis) .import:has(#impBar:not(.hidden)){padding-block:2px;margin-bottom:6px}
+  .analysis{--board-padding:5px;--player-height:22px;--control-height:32px}
+  .analysis .coach{padding-block:6px}
+  .analysis .coach .assess{margin-top:3px;padding-top:3px;row-gap:3px}
+  .analysis .coach .assess-note,.analysis .coach #moveLesson p{line-height:1.24}
+  .analysis .coach #showReply,.analysis .coach .assess-best{min-height:28px;padding:3px 5px}
+}
+@media(max-width:890px) and (max-height:850px){
+  .wrap:has(.analysis) .topbar{padding-block:3px;gap:2px}
+  .wrap:has(.analysis) .modebar{padding:2px}
+  .wrap:has(.analysis) .modetab{min-height:30px;padding-block:5px}
+  .impbar .ghead h2{font-size:13px}
+  .impbar .opening{margin:0}
+  .analysis{--coach-height:258px}
+}
+@media(max-width:420px) and (max-height:740px){
+  .analysis{--coach-height:246px}
+  .analysis .coach .assess-note,.analysis .coach #moveLesson p,
+  .analysis .coach .rsub{font-size:12px}
+  .analysis .coach .rmove{font-size:14px}
+  .analysis .coach .readout{min-height:30px;gap:6px}
+  .analysis .coach #takeaway{padding-block:2px}
+  .analysis .coach #showReply,.analysis .coach .assess-best{font-size:12px}
+}
+
+/* One review workspace. Only the lists inside the panels can grow. */
+.wrap:has(.analysis){padding-bottom:0}
+.topbar #impBar{flex:1;min-width:0}
+#impBarTxt,.wrap:has(.analysis) .enginebadge,#closeImport,#views,.import:has(#impBody.hidden){display:none}
+.topbar .ghead :is(h2,.opening,.ghmeta){color:inherit}
+.topbar .ghead .ghmeta{color:#bbcdce}
+#settingsBtn,#impToggle{background:#24474b;color:white;min-height:32px;padding:5px 10px;font-size:13px}
+#settingsBtn:hover,#impToggle:hover{background:#356369}
+#settings,#explorerCard{color:var(--ink);width:min(92vw,370px);padding:16px;max-height:85dvh;height:auto;
+  border:1px solid var(--line);box-shadow:0 12px 44px #0004;overflow:auto}
+#settings{margin:0;inset:54px 12px auto auto;width:min(92vw,300px)}
+#settings>div{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+#settings .ghost{color:var(--ink);background:var(--panel2)}
+#settings .ghost.on{color:var(--accent-ink)}
+#settings select{width:145px}
+#shareNote{position:fixed;top:60px;right:20px;z-index:12;padding:10px;background:var(--panel);border-radius:8px}
+.import .imp-side{display:block}
+.imp-side summary{cursor:pointer;font-weight:600;color:var(--accent-ink);margin-bottom:12px}
+.wrap:has(.analysis) :is(.import,.editor){position:fixed;inset:58px 3vw auto;max-height:calc(100dvh - 72px);
+  overflow:auto;z-index:11;box-shadow:0 0 0 100vmax #06171a88}
+.wrap:has(.analysis) .editor{z-index:12}
+.wrap:has(.analysis) #closeImport{display:block;grid-column:1/-1;justify-self:end}
+.grid{grid-template-columns:minmax(0,40fr) minmax(0,30fr) minmax(0,30fr);gap:10px}
+.grid.analysis{--available:calc(100dvh - var(--workspace-top,64px) - 10px);
+  --review-height:174px;--engine-height:clamp(130px,18dvh,176px);
+  --stats-height:clamp(278px,42dvh,430px);--panel-gap:8px;
+  height:var(--available);grid-template-rows:minmax(0,1fr)}
+.analysis > :is(.leftcol,.midcol,.rightcol){display:flex;flex-direction:column;min-height:0;height:100%;gap:8px}
+.analysis .midcol::after{display:none}
+.analysis .midcol .movescard{flex:1 1 0;height:auto}
+.analysis .movescard .movelist{flex:1;max-height:none}
+.analysis :is(.review,.live,#gameStats,.coach){flex:none}
+.analysis .review{gap:5px;padding:8px 10px}
+.analysis .review .rev-head{grid-column:1/-1}
+.analysis .review :is(.big,#retryStart,select){min-height:31px;padding-block:4px}
+.analysis .review .accstrip{margin:0}
+.analysis .review .a{padding:4px}
+.analysis .review .a b{font-size:21px}
+.analysis .review .a .player{margin:0 0 2px}
+.analysis .review .a.focus{box-shadow:inset 0 0 0 1px var(--accent);background:var(--panel2)}
+.analysis .live-foot{height:25px;justify-content:space-between;margin:0}
+#explorerBtn{min-height:24px;padding:2px 6px}
+.analysis .graphcard{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding:10px 12px}
+.analysis .statbody{flex:1;min-height:0;position:relative;margin-top:5px}
+.analysis .statbody canvas{position:absolute;inset:0;width:100%;height:100%;max-height:none}
+.analysis #timeReading{position:absolute;top:0;right:4px;z-index:1;pointer-events:none;margin:0;min-height:0}
+.analysis .stathead{min-height:0;cursor:default}
+.analysis .rightcol #gameStats{padding:8px 10px}
+.analysis #counts{gap:2px}
+.analysis #counts .countrow{min-height:20px;line-height:1.25}
+#statsPending{order:1;text-align:center;margin:auto;padding:12px}
+@media(max-width:1120px){
+  .grid .rightcol{grid-column:auto}
+  .grid .card{padding:8px}
+  .analysis .review .reviewtitle{line-height:1.2}
+  .analysis .live-head{margin-bottom:3px}
+  .analysis .moveToolbar button{font-size:12px;padding-inline:4px}
+  .analysis .statsSwitch button{font-size:12px}
+  .analysis .moveToolbar #jumpError .ic{display:none}
+}
+@media(max-width:999px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .grid > :is(.midcol,.leftcol,.rightcol){grid-column:1;grid-row:auto}
+  .grid:not(.analysis) > :is(.midcol,.leftcol,.rightcol){display:flex;flex-direction:column}
+  .wrap:has(.analysis) #views{display:flex;gap:5px;margin-bottom:6px}
+  #views button{flex:1;min-height:30px;padding:3px;font-size:13px}
+  #views [aria-pressed=true]{background:var(--accent);color:#103430}
+  .analysis:not([data-view=board]) .leftcol,.analysis:not([data-view=review]) .midcol,
+  .analysis:not([data-view=stats]) .rightcol{display:none}
+  .wrap:has(.analysis) .topbar{flex-wrap:nowrap;gap:5px;min-height:46px;margin-bottom:6px;padding:3px 0}
+  .wrap:has(.analysis) .brand h1,.topbar .ghead .opening{display:none}
+  .topbar #impBar{gap:4px}
+  .analysis .boardcard .boardrow #board{max-width:100%;flex:none}
+  .analysis .boardcard{flex:none}
+  .analysis .coach{flex:1;min-height:var(--coach-height)}
+}
+@media(max-height:660px){
+  .analysis .boardcard .boardrow #board{width:min(calc(100% - 30px),max(100px,var(--board-limit)))}
+  .grid.analysis{--stats-height:254px;--engine-height:120px}
+  .analysis #counts{gap:0}
+}
