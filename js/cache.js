@@ -63,7 +63,8 @@ export function reviewKey({ startFen, moves, depth, engine }) {
   // v2: reviews grew fields (est, afterLine, sacPiece, onlyGap) that v1 entries lack.
   // v3: `est` changed shape from a number to a {elo,lo,hi} band; v2 entries would
   //     render `undefined–undefined`, so they must miss and re-run.
-  return "v3|" + (engine || "?") + "|d" + depth + "|" + fnv1a(game) + "|" + moves.length;
+  // v4 keeps Stockfish replies after inaccuracies, mistakes and blunders.
+  return "v4|" + (engine || "?") + "|d" + depth + "|" + fnv1a(game) + "|" + moves.length;
 }
 
 export async function getCached(key) {

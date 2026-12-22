@@ -21,6 +21,19 @@ engine lines. **Your games are never uploaded** — the engine runs on your own 
 - **Full game review** — every position is analyzed and each move is labelled
   Brilliant · Great · Best · Good · Book · Inaccuracy · Mistake · Blunder,
   the way an online game review does.
+- **Critical moments** — after analysis, filter by White, Black, or both. The panel ranks
+  up to five missed alternatives by estimated win chance lost (at least five percentage
+  points). The graph circles those moves. Select one to see the position and compare
+  Stockfish’s reply with the better continuation.
+- **Move explanations** — select an inaccuracy, mistake, or blunder in a reviewed game.
+  Under the board, use **See the reply** to walk through Stockfish’s response or **Explain**
+  to explore its recommended alternative. The coach checks legal captures, recaptures,
+  checks, and escapes and offers a practical lesson. The lines show possible play, which
+  can differ from what your opponent played.
+- **Retry your mistakes** — after analysis, pick White, Black, or both sides when available.
+  Replay mistakes and blunders from the original positions. Find the review’s top Stockfish move,
+  ask for a hint, or reveal the answer. Revealed answers don't count toward your session score.
+  Exit or press Escape to return to your game.
 - **Accuracy score** for both sides, plus a breakdown of how many of each move type each player made.
 - **Live engine** — the current position is analyzed continuously with multiple principal
   variations shown in real notation, and a clear *"X is best"* suggestion.
@@ -35,6 +48,11 @@ engine lines. **Your games are never uploaded** — the engine runs on your own 
   piece up, an illegal drop returns it, and it works with touch as well as a mouse.
   Hit *Return to game* to jump back.
 - **Move sounds** — synthesized in the browser (distinct move / capture / check / castle), with a mute toggle.
+- **Time management dashboard** — compare both players’ recorded clock time, longest
+  think, average, and last clock. Select an underlined value to jump to the relevant
+  move. After review, see rushed mistakes and accuracy under pressure for standard
+  time controls. Expand **How timing is measured** for the thresholds. Missing clock
+  readings stay missing and totals include only timed moves.
 - **Time spent per move** — Chess.com and Lichess stamp every move with the mover's remaining clock,
   so the app shows how long each move took, drawn as a bar per move coloured by how good the move was.
   A blunder played in two seconds is impossible to miss. After a review it states the verdict plainly:

@@ -1,9 +1,13 @@
+import { attachClocks, renderTimeDashboard } from "./time.js?v=42";
+import { criticalMoments, momentLabel } from "./moments.js?v=41";
+import { moveLesson, describeStep } from "./lessons.js?v=40";
+import { setupRetry } from "./retry.js?v=40";
 import { Chess } from "../vendor/chess.js?v=36";
 import { Engine } from "./engine.js?v=36";
 import { renderBoard } from "./board.js?v=36";
-import { reviewGame, detectOpening, CLASSES, CLASS_ORDER, winPct, MATE_CP } from "./review.js?v=36";
+import { reviewGame, detectOpening, CLASSES, CLASS_ORDER, winPct, MATE_CP } from "./review.js?v=39";
 import { rollup } from "./motifs.js?v=36";
-import { reviewKey, getCached, putCached } from "./cache.js?v=36";
+import { reviewKey, getCached, putCached } from "./cache.js?v=39";
 import { drawCard, cardName } from "./card.js?v=36";
 import { glyphSvg } from "./glyphs.js?v=36";
 import { fetchGames, fetchGameByUrl, playerSide, outcomeFor, refToToken, tokenToUrl }
@@ -86,7 +90,7 @@ const $ = (id) => document.getElementById(id);
 const el = {};
 ["board","evalFill","evalNum","engineStatus","pgnInput","fenInput","depthSel","linesSel",
  "movelist","summary","counts","motifNote","hdrTitle","hdrMeta",
- "pWName","pBName","pWElo","pBElo","reviewBtn","progress","progressBar","progressTxt","readGlyph",
+ "pWName","pBName","pWElo","pBElo","reviewBtn","reviewError","progress","progressBar","progressTxt","readGlyph",
  "readMove","readSub","live","liveToggle","liveEval","liveDepth","liveLinesBox","exploreBar","phases","phaseRows","cardBtn","cardCopyBtn",
  "exploreTxt","explainBar","explainTxt","explainPrev","explainNext","explainDone","engineName","capW","capB","assessBox",
  "assessNote","assessBest","graphCard","evalGraph","openingName","soundToggle","shareBtn",
@@ -319,11 +323,9 @@ function setImportOpen(open) {
 function renderImportBar() {
   const h = state.headers;
   if (!state.moves.length) { setImportOpen(true); return; }
-  const bits = [];
-  if (h.Result) bits.push(h.Result);
-  if (h.Date) bits.push(h.Date.replace(/\./g, "-"));
-  el.impBarTxt.innerHTML = esc((h.White || "White") + " vs " + (h.Black || "Black")) +
-    (bits.length ? ' <span class="dim">· ' + esc(bits.join(" · ")) + "</span>" : "");
+  const count = new Set(state.moves.map(m => m.moveNo)).size;
+  el.impBarTxt.textContent = (h.Event && h.Event !== "?" ? h.Event : "Game loaded") +
+    " · " + count + (count === 1 ? " move" : " moves");
   setImportOpen(false);
 }
 
@@ -342,7 +344,7 @@ function renderShareBar() {
   el.shareBar.classList.toggle("hidden", !has);
   // A game we can point at needs no PGN in the link at all.
   if (el.shareKind) {
-    el.shareKind.textContent = state.source
+    el.shareKind.textContent = !state.moves.length ? "this position" : state.source
       ? "a short link straight to this game"
       : "a link that carries the whole game";
   }
@@ -545,7 +547,17 @@ function renderAssessment() {
   const show = state.reviewed && state.ply > 0 && !state.explore;
   if (!show) { el.assessBox.classList.add("hidden"); return; }
   const mv = state.moves[state.ply - 1];
-  el.assessNote.textContent = coachNote(mv);
+  const detail = moveLesson(mv);
+  $("moveLesson").classList.toggle("hidden", !detail);
+  el.assessNote.textContent = detail && !mv.motif ? "" : coachNote(mv);
+  if (detail) {
+    $("consequence").textContent = detail.consequence;
+    $("showReply").textContent = "See the reply · " + detail.reply;
+    $("showReply").onclick = () => enterWalkthrough(mv.fenAfter, mv.afterLine,
+      fmtEval(mv.cpWhite, mv.mateWhite), "After " + mv.san);
+    $("alternative").textContent = detail.alternative ? "Instead, " + mv.bestSan + " — " + detail.alternative : "";
+    $("takeaway").textContent = detail.lesson;
+  }
   // Show the engine's move whenever it is GENUINELY better than what was played —
   // so good/excellent moves still say "★ Qf4 was best", but a move that already
   // matches (or beats) the engine's own line shows nothing. Comparing mover-POV
@@ -635,14 +647,17 @@ function renderExplain(animate) {
   let from = null, to = null;
   for (let i = 0; i < ex.idx; i++) {
     const u = ex.line[i];
-    chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.slice(4, 5) || undefined });
+    const step = chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.slice(4, 5) || undefined });
+    if (i === ex.idx - 1) ex.description = describeStep(chess, step);
     from = u.slice(0, 2); to = u.slice(2, 4);
   }
-  state.explore = { base: ex.base, chess, arrow: null };   // reuse the exploration board
+  state.explore = { base: ex.base, chess, arrow: { from, to } };   // reuse the exploration board
   el.explainBar.classList.remove("hidden");
   const parts = ex.sans.map((s, i) => (i === ex.idx - 1 ? "<b>" + esc(s) + "</b>" : esc(s)));
   el.explainTxt.innerHTML = '<span class="bulb">💡</span> ' + parts.join(" ") +
     ' <span class="evchip">' + ex.eval + "</span>";
+  const activeStep = el.explainTxt.querySelector("b");
+  el.explainTxt.scrollLeft = activeStep.offsetLeft - el.explainTxt.offsetLeft - el.explainTxt.clientWidth / 2;
   el.explainPrev.disabled = ex.idx <= 1;
   el.explainNext.disabled = ex.idx >= ex.line.length;
   drawBoard();
@@ -718,7 +733,8 @@ function drawEvalGraph() {
   ctx.clearRect(0, 0, W, H);
 
   const N = state.moves.length;
-  const pts = [winPct(20)];
+  const first = state.moves[0];
+  const pts = [wpFromNode(first.bestCpWhite, first.bestMateWhite)];
   for (const m of state.moves) pts.push(m.mateWhite != null ? (m.mateWhite > 0 ? 100 : 0) : winPct(m.cpWhite));
   const X = (i) => (i / N) * W;
   const Y = (v) => H - (v / 100) * H;
@@ -743,6 +759,13 @@ function drawEvalGraph() {
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke();
   });
 
+  for (const { ply } of moments) {
+    ctx.beginPath();
+    ctx.arc(X(ply), Y(pts[ply]), 6, 0, Math.PI * 2);
+    ctx.strokeStyle = cssVar("--accent-ink");
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   const cx = X(state.ply);
   ctx.strokeStyle = cssVar("--accent"); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
@@ -750,12 +773,22 @@ function drawEvalGraph() {
 
 // Seconds spent on each move, one bar per move, coloured by how good the move
 // was — so a blunder played in two seconds is impossible to miss.
+function showTimeReading(ply) {
+  const move = state.moves[ply - 1];
+  $("timeReading").textContent = move
+    ? move.moveNo + (move.color === "w" ? ". " : "... ") + move.san + " · " +
+      (move.spent == null ? "No time recorded" : move.spent.toFixed(1) + "s")
+    : "";
+}
+
 function drawTimeGraph() {
   const show = state.hasClocks && state.moves.length;
   el.timeCard.classList.toggle("hidden", !show);
   if (!show) return;
 
+  showTimeReading(state.ply);
   const cv = el.timeGraph;
+  cv.classList.toggle("hidden", !state.moves.some(m => m.spent != null));
   const W = Math.max(300, cv.getBoundingClientRect().width), H = 64;
   const dpr = window.devicePixelRatio || 1;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
@@ -767,7 +800,7 @@ function drawTimeGraph() {
   const spents = state.moves.map((m) => (m.spent == null ? 0 : m.spent));
   // One long think shouldn't flatten everything else, so scale to the 95th
   // percentile and let the rare outlier clip at full height.
-  const sorted = [...spents].sort((a, b) => a - b);
+  const sorted = spents.filter((_,i) => state.moves[i].spent != null).sort((a, b) => a - b);
   const cap = Math.max(1, sorted[Math.floor(sorted.length * 0.95)] || 1);
   const pad = 2;
   const bw = Math.max(1, (W - pad * 2) / N - 1);
@@ -777,13 +810,15 @@ function drawTimeGraph() {
 
   state.moves.forEach((m, i) => {
     const x = pad + (i / N) * (W - pad * 2);
-    const h = Math.min(1, spents[i] / cap) * (H - 8);
+    if (m.spent == null) return;
+    const h = Math.max(2, Math.min(1, spents[i] / cap) * (H - 8));
     ctx.fillStyle = state.reviewed ? cssVar(CLASSES[m.cls].v) : cssVar("--muted");
     ctx.globalAlpha = m.color === "w" ? 1 : 0.55;   // Black's moves sit dimmer
     ctx.fillRect(x, H - h, bw, h);
   });
   ctx.globalAlpha = 1;
 
+  if (!state.ply) return;
   const cx = pad + (Math.max(0, state.ply - 1) / N) * (W - pad * 2) + bw / 2;
   ctx.strokeStyle = cssVar("--accent"); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
@@ -834,39 +869,11 @@ function renderMotifNote() {
 }
 
 // ---------- clocks ----------
-// Chess.com and Lichess both stamp every move with the mover's remaining time,
-// as {[%clk 0:09:58.5]}. chess.js drops comments, so read them from the text.
-function parseClocks(pgn) {
-  const out = [];
-  const re = /\[%clk\s+(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]/g;
-  let m;
-  while ((m = re.exec(pgn))) out.push(+m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]));
-  return out;
-}
-// "600" / "600+5" / "180+2"; correspondence games ("1/259200") have no clock.
-function parseTimeControl(tc) {
-  if (!tc || tc.includes("/")) return { base: null, inc: 0 };
-  const [b, i] = String(tc).split("+");
-  const base = parseInt(b, 10);
-  return { base: isNaN(base) ? null : base, inc: parseInt(i, 10) || 0 };
-}
-// Seconds a player burned on each move: what their clock lost since their last
-// turn, plus whatever increment they were given back for making the move.
-function attachClocks(moves, pgn, headers) {
-  const clocks = parseClocks(pgn);
-  if (clocks.length !== moves.length || !moves.length) return;
-  const { base, inc } = parseTimeControl(headers.TimeControl);
-  moves.forEach((mv, i) => {
-    mv.clock = clocks[i];
-    const before = i >= 2 ? clocks[i - 2] : base;
-    mv.spent = before == null ? null
-      : Math.max(0, Math.round((before - clocks[i] + inc) * 10) / 10);
-  });
-}
 function fmtSecs(s) {
   if (s == null) return "";
   if (s < 10) return s.toFixed(1) + "s";
-  if (s < 60) return Math.round(s) + "s";
+  s = Math.round(s);
+  if (s < 60) return s + "s";
   const m = Math.floor(s / 60);
   return m + "m " + String(Math.round(s % 60)).padStart(2, "0") + "s";
 }
@@ -898,11 +905,20 @@ function parseGame(pgn) {
       clock: null, spent: null,
     };
   });
-  attachClocks(moves, pgn, headers);
+  attachClocks(moves, c.getComments(), headers);
   return { headers, startFen, moves };
 }
 
+const updateRetry = setupRetry();
+
 function loadGame(parsed) {
+  if (state.reviewing) {
+    state.cancel.cancelled = true;
+    el.progress.classList.add("hidden");
+    el.reviewBtn.classList.remove("cancel");
+  }
+  el.exploreBar.classList.add("hidden");
+  el.reviewError.classList.add("hidden");
   state.headers = parsed.headers;
   state.moves = parsed.moves;
   state.startFen = parsed.startFen;
@@ -915,7 +931,8 @@ function loadGame(parsed) {
   if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
   window.__card = null;
   state.opening = detectOpening(parsed.moves);
-  state.hasClocks = parsed.moves.some((m) => m.spent != null);
+  state.hasClocks = parsed.moves.some(m => m.clock != null);
+  el.timeNote.classList.add("hidden");
   // A pasted game has no site to point at; the importers set this again after.
   state.source = null;
   // Any other import path (paste / FEN / sample / share link) deselects the
@@ -927,6 +944,9 @@ function loadGame(parsed) {
   renderHeader();
   renderOpening();
   renderMoveList();
+  updateRetry([]);
+  clearMoments();
+  el.reviewBtn.textContent = "Analyze game";
   el.summary.classList.add("hidden");
   el.accStrip.classList.add("hidden");
   el.phases.classList.add("hidden");
@@ -941,7 +961,7 @@ function renderHeader() {
   const h = state.headers;
   const hasGame = !!(h.White || h.Black || state.moves.length);
   el.hdrTitle.textContent = hasGame ? (h.White || "White") + "  vs  " + (h.Black || "Black")
-                                    : "Load a game to analyze";
+                                    : "Analysis board";
   el.pWName.textContent = h.White || "White";
   el.pBName.textContent = h.Black || "Black";
   el.pWElo.textContent = h.WhiteElo ? "(" + h.WhiteElo + ")" : "";
@@ -952,7 +972,7 @@ function renderHeader() {
   if (h.Result) bits.push(h.Result);
   if (h.Termination) bits.push(h.Termination);
   el.hdrMeta.textContent = hasGame && bits.length ? bits.join("  ·  ")
-    : "Paste a PGN or FEN above, upload a .pgn file, or click Load sample.";
+    : "";
 }
 
 function renderOpening() {
@@ -962,34 +982,105 @@ function renderOpening() {
   el.openingName.classList.remove("hidden");
 }
 
+let moments = [];
+
+function clearMoments() {
+  moments = [];
+  $("moments").classList.add("hidden");
+  $("momentList").replaceChildren();
+}
+
+function renderMoments(side) {
+  moments = criticalMoments(state.moves, side);
+  $("moments").classList.remove("hidden");
+  for (const button of document.querySelectorAll(".momentFilters button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.side === side));
+  }
+  $("momentHint").textContent = moments.length
+    ? "Ranked by win chance lost in percentage points (pp). Evaluations favor White when positive."
+    : "No missed moves cost 5 or more percentage points for this selection.";
+  const list = $("momentList");
+  list.replaceChildren();
+  for (const { move: m, ply } of moments) {
+    const row = document.createElement("button");
+    row.className = "moment";
+    row.dataset.ply = ply;
+    row.style.setProperty("--moment-color", "var(" + CLASSES[m.cls].v + ")");
+    const player = m.color === "w" ? "White" : "Black";
+    const notation = m.moveNo + (m.color === "w" ? ". " : "... ") + m.san;
+    const before = fmtEval(m.bestCpWhite, m.bestMateWhite);
+    const after = fmtEval(m.cpWhite, m.mateWhite);
+    row.innerHTML = '<strong>' + esc(notation) + ' · ' + player + '</strong>' +
+      '<span class="momentLoss">−' + m.loss + ' pp</span>' +
+      '<span>' + momentLabel(m) + '</span><span>' + before + ' → ' + after + '</span>' +
+      '<b>Better · ' + esc(m.bestSan) + '</b><span class="momentAction">Review →</span>';
+    row.title = player + " lost " + m.loss + " percentage points of estimated winning chances. View the lesson.";
+    row.onclick = () => openReviewedMove(ply);
+    list.appendChild(row);
+  }
+  markMoment();
+}
+
+function markMoment() {
+  for (const row of $("momentList").children) {
+    row.setAttribute("aria-current", +row.dataset.ply === state.ply ? "step" : "false");
+  }
+}
+
+function openReviewedMove(ply) {
+  state.explore = null;
+  el.exploreBar.classList.add("hidden");
+  goto(ply);
+  revealLesson();
+}
+
+const isErrorMove = m => m.cls === "mistake" || m.cls === "blunder";
+
+function jumpError() {
+  const moves = state.moves;
+  const next = moves.findIndex((m, i) => i >= state.ply && isErrorMove(m));
+  const index = next < 0 ? moves.findIndex(isErrorMove) : next;
+  if (index < 0 || !state.reviewed) return;
+  openReviewedMove(index + 1);
+}
+
+function revealLesson() {
+  const target = document.querySelector(window.innerWidth <= 760 ? ".boardrow" : ".grid");
+  if (target.getBoundingClientRect().top < 0) target.scrollIntoView({block:"start"});
+}
+
 function renderMoveList() {
+  renderTimeDashboard(state, openReviewedMove);
   const M = state.moves;
+  $("jumpError").classList.toggle("hidden", !state.reviewed || !M.some(isErrorMove));
   el.movelist.innerHTML = "";
   if (!M.length) {
-    el.movelist.innerHTML = '<div class="mvempty-msg">No moves — load a PGN, or a FEN for single-position analysis.</div>';
+    el.movelist.innerHTML = '<div class="mvempty-msg">Load a game to see the moves here.</div>';
     return;
   }
-  const rows = Math.ceil(M.length / 2);
+  const offset = M[0].color === "b" ? 1 : 0;
+  const rows = Math.ceil((M.length + offset) / 2);
   for (let r = 0; r < rows; r++) {
     const row = document.createElement("div");
     row.className = "mvrow";
     const no = document.createElement("div");
-    no.className = "no"; no.textContent = r + 1 + ".";
+    no.className = "no"; no.textContent = M[0].moveNo + r + ".";
     row.appendChild(no);
-    for (const idx of [2 * r, 2 * r + 1]) {
-      const cell = document.createElement("div");
-      if (idx < M.length) {
+    for (const idx of [2 * r - offset, 2 * r + 1 - offset]) {
+      const cell = document.createElement(M[idx] ? "button" : "div");
+      if (M[idx]) {
         const mv = M[idx];
         cell.className = "mv"; cell.dataset.ply = idx + 1;
         let inner = '<span class="san">' + mv.san + "</span>";
         if (state.reviewed) {
           const cl = CLASSES[mv.cls];
+          cell.title = cl.label;
           const fat = mv.cls === "brilliant" || mv.cls === "great" ? " fat" : "";
           inner += '<span class="cg' + fat + '" style="color:var(' + cl.v + ')">' + cl.g + "</span>";
           inner += '<span class="ev">' + fmtEval(mv.cpWhite, mv.mateWhite) + "</span>";
         }
         cell.innerHTML = inner;
-        cell.addEventListener("click", () => { state.explore = null; goto(idx + 1); });
+        cell.addEventListener("click", () => openReviewedMove(idx + 1));
       } else cell.className = "mv empty";
       row.appendChild(cell);
     }
@@ -1059,9 +1150,15 @@ function renderSummary() {
   // the number would be pure noise. Detected from the bot's header name.
   const botGame = /Stockfish \(≈/.test(state.headers.White || "") ||
                   /Stockfish \(≈/.test(state.headers.Black || "");
-  el.accStrip.innerHTML =
-    '<div class="a"><b>' + R.accWhite + "%</b><span>" + esc(state.headers.White || "White") + "</span></div>" +
-    '<div class="a"><b>' + R.accBlack + "%</b><span>" + esc(state.headers.Black || "Black") + "</span></div>";
+  function accuracy(side, name, score) {
+    const band = !botGame && R.est?.[side];
+    const rating = band ? '<span class="est" title="Estimated playing strength for this game only">≈ ' +
+      band.lo + "–" + band.hi + ' <span class="prov">provisional Elo</span></span>' : "";
+    return '<div class="a"><span class="player">' + esc(state.headers[name] || name) +
+      '</span><b>' + score + "%</b>" + rating + "</div>";
+  }
+  el.accStrip.innerHTML = accuracy("w", "White", R.accWhite) + accuracy("b", "Black", R.accBlack);
+  $("ratingNote").classList.toggle("hidden", botGame || !(R.est?.w || R.est?.b));
   el.accStrip.classList.remove("hidden");
   renderPhases();
   renderTimeNote();
@@ -1099,11 +1196,15 @@ function updateEvalBar(cp, mate) {
 }
 
 function renderReadout() {
+  const current = state.moves[state.ply - 1];
+  const last = state.moves[state.moves.length - 1];
+  $("plyCount").textContent = last ? (current?.moveNo || 0) + " / " + last.moveNo : "";
+
   if (state.explain) {
     el.readGlyph.style.background = "var(--best)";
     el.readGlyph.textContent = "★";
     el.readMove.textContent = state.explain.title || "The best line";
-    el.readSub.innerHTML = "Step through it with the arrows. Press <b>Got it</b> to return.";
+    el.readSub.textContent = state.explain.description;
     return;
   }
   if (state.explore) {
@@ -1221,7 +1322,8 @@ function drawBoard() {
   if (state.arrowPreview) arrows.push(state.arrowPreview);   // the one being dragged now
   renderBoard(el.board, fen, {
     flip: state.flip, lastMove, badge, hlClass, selected: state.selected, targets, arrows,
-    marks: state.userMarks,
+    marks: state.explain && state.explore?.arrow
+      ? [...state.userMarks, { square: state.explore.arrow.to, color: "#f7b34c" }] : state.userMarks,
     onSquareClick: onSquareClick,
     onSquareDown: onSquareDown,
   });
@@ -1260,10 +1362,20 @@ function goto(ply) {
   } else if (state.ply === 0) {
     updateEvalBar(20, null);
   }
-  document.querySelectorAll(".mv").forEach((e) =>
-    e.classList.toggle("active", +e.dataset.ply === state.ply));
-  const act = document.querySelector(".mv.active");
-  if (act) act.scrollIntoView({ block: "nearest" });
+  document.querySelectorAll(".mv.active").forEach(cell => {
+    cell.classList.remove("active");
+    cell.removeAttribute("aria-current");
+  });
+  markMoment();
+  const selectedMove = el.movelist.querySelector('[data-ply="' + state.ply + '"]');
+  if (selectedMove) {
+    selectedMove.classList.add("active");
+    selectedMove.setAttribute("aria-current", "step");
+    // Keep the notation in view without scrolling the board out of the viewport.
+    const list = el.movelist.getBoundingClientRect(), row = selectedMove.getBoundingClientRect();
+    if (row.top < list.top) el.movelist.scrollTop += row.top - list.top;
+    else if (row.bottom > list.bottom) el.movelist.scrollTop += row.bottom - list.bottom;
+  }
   drawEvalGraph();
   drawTimeGraph();
   restartLive();
@@ -1528,7 +1640,10 @@ function setMode(mode) {
   }
   if (botActive()) state.bot = null;          // switching modes abandons a live bot game
   state.mode = mode;
-  document.querySelectorAll(".modetab").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  document.querySelectorAll(".modetab").forEach((b) => {
+    b.classList.toggle("on", b.dataset.mode === mode);
+    b.setAttribute("aria-selected", String(b.dataset.mode === mode));
+  });
   state.explore = null;
   el.exploreBar.classList.add("hidden");
   if (state.explain) exitExplain();
@@ -1548,7 +1663,7 @@ function renderModeUi() {
   // Competitive silence: while a bot game is on, every engine voice is off.
   el.live.classList.toggle("hidden", active);
   document.querySelector(".evalbar").classList.toggle("hidden", active);
-  el.reviewBtn.disabled = !state.moves.length || !state.booted || active;
+  el.reviewBtn.disabled = !state.moves.length || !state.booted || active || (state.reviewing && state.cancel.cancelled);
   if (state.mode === "solo") {
     el.playTxt.innerHTML = "<b>Free board</b> — you move both sides, and every move joins the game.";
   } else if (state.mode === "bot" && state.bot) {
@@ -1619,15 +1734,17 @@ async function botMove() {
 function commitMove(from, to, promo, animate) {
   if (state.ply < state.moves.length) {
     if (state.mode === "bot") { goto(state.moves.length); return false; }  // move at the end
-    state.moves = state.moves.slice(0, state.ply);
   }
-  const fen = state.moves.length ? state.moves[state.moves.length - 1].fenAfter : state.startFen;
+  const fen = state.ply ? state.moves[state.ply - 1].fenAfter : state.startFen;
   const c = new Chess(fen);
   let m;
   try { m = c.move({ from, to, promotion: promo || "q" }); }
   catch (e) { return false; }
   if (!m) return false;
+  // Validate before discarding the continuation of a free-board game.
   invalidateReview();
+  state.moves.length = state.ply;
+  state.hasClocks = state.moves.some(m => m.clock != null);
   state.moves.push({
     san: m.san, from: m.from, to: m.to, uci: m.from + m.to + (m.promotion || ""),
     color: m.color, fenBefore: fen, fenAfter: c.fen(),
@@ -1648,11 +1765,16 @@ function invalidateReview() {
   if (!state.reviewed && !state.review) return;
   state.reviewed = false;
   state.review = null;
+  updateRetry([]);
+  clearMoments();
+  el.reviewBtn.textContent = "Analyze game";
   el.summary.classList.add("hidden");
   el.accStrip.classList.add("hidden");
   el.phases.classList.add("hidden");
   el.graphCard.classList.add("hidden");
   el.timeCard.classList.add("hidden");
+  el.timeNote.classList.add("hidden");
+  el.coachCard.classList.add("hidden");
   if (el.cardBtn) el.cardBtn.classList.add("hidden");
   if (el.cardCopyBtn) el.cardCopyBtn.classList.add("hidden");
   window.__card = null;
@@ -1985,50 +2107,60 @@ async function runReview() {
     startFen: state.startFen, moves: state.moves,
     depth: state.reviewDepth, engine: state.engine.name,
   });
-  const cached = await getCached(key);
-  if (cached) { applyReview(cached, true); return; }
-
+  $("retryStart").disabled = true;
   state.reviewing = true;
   clearTimeout(liveTimer); liveGen++;   // cancel any pending live search
   state.cancel = { cancelled: false };
   el.reviewBtn.textContent = "Cancel";
   el.reviewBtn.classList.add("cancel");
   el.progress.classList.remove("hidden");
-  await state.engine.stopLive();
-
-  // Spin the pool up for this review only. The live engine is the first member, so we
-  // only pay to boot the extras — and the wasm is already compiled and cached by now,
-  // so that costs ~20ms each.
+  const signal = state.cancel;
   const extras = [];
-  for (let i = 1; i < poolSize(); i++) extras.push(new Engine(ENGINE_URL()));
-  await Promise.all(extras.map((e) => e.boot().catch(() => null)));
-  const pool = [state.engine, ...extras.filter((e) => e.booted)];
-
-  const total = state.moves.length + 1;
-  let res = null;
+  const depth = state.reviewDepth;
+  const moves = state.moves;
+  const total = moves.length + 1;
+  el.reviewError.classList.add("hidden");
+  el.progressTxt.textContent = "Preparing analysis…";
+  el.depthSel.disabled = el.botStart.disabled = el.botRematch.disabled = true;
+  let res;
   try {
-    res = await reviewGame(pool, state.moves, state.startFen, {
-      depth: state.reviewDepth,
-      onProgress: (d) => {
-        const pct = Math.round((d / total) * 100);
-        el.progressBar.style.transform = "scaleX(" + pct / 100 + ")";
+    const cached = await getCached(key);
+    if (signal.cancelled) return;
+    if (cached) { applyReview(cached, true); return; }
+    await state.engine.stopLive();
+    if (signal.cancelled) return;
+    for (let i = 1; i < poolSize(); i++) extras.push(new Engine(ENGINE_URL()));
+    await Promise.all(extras.map(e => e.boot().catch(() => null)));
+    if (signal.cancelled) return;
+    const pool = [state.engine, ...extras.filter(e => e.booted)];
+    res = await reviewGame(pool, moves, state.startFen, {
+      depth, signal,
+      onProgress: d => {
+        if (signal.cancelled) return;
+        el.progressBar.style.transform = "scaleX(" + d / total + ")";
         el.progressTxt.textContent = "Analyzing " + d + " / " + total + " positions (depth " +
-          state.reviewDepth + (pool.length > 1 ? ", " + pool.length + " engines" : "") + ")";
+          depth + (pool.length > 1 ? ", " + pool.length + " engines" : "") + ")";
       },
-      signal: state.cancel,
     });
+  } catch (error) {
+    if (!signal.cancelled) {
+      console.error(error);
+      el.reviewError.textContent = "Analysis stopped. Try again at a lower depth.";
+      el.reviewError.classList.remove("hidden");
+    }
   } finally {
-    // Always tear the extras down — cancelled, crashed or finished. Leaking six engines
-    // would hand the user back a machine holding hundreds of idle MB.
     for (const e of extras) e.quit();
+    $("retryStart").disabled = false;
+    el.depthSel.disabled = el.botStart.disabled = el.botRematch.disabled = false;
+    state.reviewing = false;
+    el.reviewBtn.disabled = !state.moves.length || !state.booted || botActive();
+    el.reviewBtn.textContent = state.reviewed ? "Reanalyze" : "Analyze game";
+    el.reviewBtn.classList.remove("cancel");
+    el.progress.classList.add("hidden");
+    el.progressBar.style.transform = "scaleX(0)";
+    if (!res || signal.cancelled) restartLive();
   }
-
-  state.reviewing = false;
-  el.reviewBtn.textContent = "Analyze game";
-  el.reviewBtn.classList.remove("cancel");
-  el.progress.classList.add("hidden");
-  el.progressBar.style.transform = "scaleX(0)";
-  if (!res) { restartLive(); return; }
+  if (!res || signal.cancelled) return;
   // Only a COMPLETE review is worth remembering — a cancelled one returns null above.
   // The pool size is deliberately NOT in the cache key: a review is now bit-identical
   // on one engine or eight, so a cached result stays valid on any machine.
@@ -2037,14 +2169,24 @@ async function runReview() {
 }
 
 function applyReview(res, fromCache) {
+  // The engine cache is keyed by moves, independent of clock annotations.
+  if (fromCache) {
+    res.moves.forEach((m, i) => {
+      const { clock, beforeClock, spent } = state.moves[i];
+      Object.assign(m, { clock, beforeClock, spent });
+    });
+  }
   state.review = res;
   state.moves = res.moves;
+  updateRetry(res.moves, state.flip);
+  el.reviewBtn.textContent = "Reanalyze";
   state.reviewed = true;
   window.__moves = res.moves;        // test hook: lets the suite read classifications + motifs
   window.__fromCache = fromCache;    // test hook: did this review come back without the engine?
   if (el.cardBtn) el.cardBtn.classList.remove("hidden");   // there is a report to share now
   if (el.cardCopyBtn && canCopyImages()) el.cardCopyBtn.classList.remove("hidden");
   renderSummary();
+  renderMoments("both");
   renderMoveList();
   goto(state.ply);
 }
@@ -2067,7 +2209,7 @@ async function saveCard() {
   a.download = cardName(state.headers);
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  chip(el.cardBtn, "⬇ Saved ✓", "⬇ Save image");
+  chip(el.cardBtn, "Saved ✓", "Save image");
 }
 
 // Straight to the clipboard, so the card can be pasted into a chat without ever
@@ -2079,15 +2221,15 @@ async function copyCard() {
   if (!canCopyImages()) return;
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": buildCard() })]);
-    chip(el.cardCopyBtn, "📋 Copied ✓", "📋 Copy image");
+    chip(el.cardCopyBtn, "Copied ✓", "Copy image");
   } catch (e) {
     // Some browsers reject a Promise payload; retry with a resolved blob.
     try {
       const blob = await buildCard();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      chip(el.cardCopyBtn, "📋 Copied ✓", "📋 Copy image");
+      chip(el.cardCopyBtn, "Copied ✓", "Copy image");
     } catch (e2) {
-      chip(el.cardCopyBtn, "📋 Blocked", "📋 Copy image");
+      chip(el.cardCopyBtn, "Blocked", "Copy image");
     }
   }
 }
@@ -2149,7 +2291,19 @@ function bind() {
   el.explainNext.onclick = () => explainStep(1);
   el.explainDone.onclick = exitExplain;
 
-  el.reviewBtn.onclick = () => { state.reviewing ? (state.cancel.cancelled = true) : runReview(); };
+  for (const button of document.querySelectorAll(".momentFilters button")) {
+    button.onclick = () => {
+      renderMoments(button.dataset.side);
+      drawEvalGraph();
+    };
+  }
+  $("jumpError").onclick = jumpError;
+  el.reviewBtn.onclick = () => {
+    if (!state.reviewing) return runReview();
+    state.cancel.cancelled = true;
+    el.reviewBtn.disabled = true;
+    el.reviewBtn.textContent = "Cancelling…";
+  };
   if (el.cardBtn) el.cardBtn.onclick = saveCard;
   if (el.cardCopyBtn) el.cardCopyBtn.onclick = copyCard;
 
@@ -2251,13 +2405,20 @@ function bind() {
     el.live.classList.toggle("off", !state.live);
     if (state.live) restartLive(); else state.engine && state.engine.stopLive();
   };
-  const seekFromGraph = (canvas) => (e) => {
-    const r = canvas.getBoundingClientRect();
-    state.explore = null; el.exploreBar.classList.add("hidden");
-    goto(Math.round(((e.clientX - r.left) / r.width) * state.moves.length));
+  const timeBarPly = e => {
+    const r = el.timeGraph.getBoundingClientRect();
+    const n = state.moves.length;
+    const padding = 2 * r.width / Math.max(300, r.width);
+    const fraction = (e.clientX - r.left - padding) / (r.width - 2 * padding);
+    return Math.max(1, Math.min(n, 1 + Math.floor(fraction * n)));
   };
-  el.evalGraph.addEventListener("click", seekFromGraph(el.evalGraph));
-  el.timeGraph.addEventListener("click", seekFromGraph(el.timeGraph));
+  el.evalGraph.addEventListener("click", e => {
+    const r = el.evalGraph.getBoundingClientRect();
+    openReviewedMove(Math.round((e.clientX - r.left) * state.moves.length / r.width));
+  });
+  el.timeGraph.addEventListener("click", e => openReviewedMove(timeBarPly(e)));
+  el.timeGraph.addEventListener("pointermove", e => showTimeReading(timeBarPly(e)));
+  el.timeGraph.addEventListener("pointerleave", () => showTimeReading(state.ply));
   window.addEventListener("resize", () => { drawEvalGraph(); drawTimeGraph(); });
 
   el.soundToggle.classList.toggle("on", state.sound);
@@ -2280,6 +2441,14 @@ function bind() {
   };
 
   document.addEventListener("keydown", (e) => {
+    if ($("retry").open || e.target.tagName === "SELECT") return;
+    if (e.target.matches(".modetab") && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      const tabs = [...document.querySelectorAll(".modetab")];
+      const index = tabs.indexOf(e.target) + (e.key === "ArrowLeft" ? -1 : 1);
+      tabs[(index + tabs.length) % tabs.length].focus();
+      e.preventDefault();
+      return;
+    }
     if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
     // While explaining, the arrows drive the walk-through, not the game.
     if (state.explain) {
@@ -2430,15 +2599,29 @@ function initCollapsibleStats() {
 // build legend once
 function buildLegend() {
   const box = $("legend");
-  if (!box) return;
+  const notes = {
+    brilliant: "A strong sacrifice", great: "A critical find", best: "The engine’s top choice",
+    excellent: "Close to the best move", good: "A solid alternative", book: "Known opening theory",
+    inaccuracy: "A small loss of chances", mistake: "A costly move", blunder: "A major swing",
+  };
   for (const k of CLASS_ORDER) {
     const it = document.createElement("div");
     it.className = "legitem";
     it.innerHTML = '<span class="g" style="background:var(' + CLASSES[k].v + ')">' + glyphSvg(k) +
-      "</span>" + CLASSES[k].label;
+      "</span><strong>" + CLASSES[k].label + "</strong><span>" + notes[k] + "</span>";
     box.appendChild(it);
   }
 }
+
+// Keep the same interactive coach beside the board on desktop and below it on smaller screens.
+const wideCoach = matchMedia("(min-width:1121px)");
+function placeCoach() {
+  const coach = document.querySelector(".coach");
+  if (wideCoach.matches) document.querySelector(".rightcol").prepend(coach);
+  else document.querySelector(".boardcard").after(coach);
+}
+wideCoach.addEventListener("change", placeCoach);
+placeCoach();
 
 // ---------- init ----------
 bind();

@@ -403,14 +403,10 @@ export async function reviewGame(engine, moves, startFen, opts = {}) {
     // material...). Decided statically from the position -- see js/motifs.js.
     const motif = explainMove({ ...mv, cls }, before, after);
 
-    // For the rare good moves, keep what makes them explainable: the engine's line
-    // FROM AFTER the move (the follow-up that shows why the sacrifice works, or why
-    // the only-move holds), the piece a brilliancy offered, and the gap to the
-    // second-best move. A bad move explains itself with the line it should have
-    // played (bestLine); a brilliant one explains itself with what happens next.
-    const celebrated = cls === "brilliant" || cls === "great";
-    const afterLine = celebrated && after.best && after.best.pv && after.best.pv.length
-      ? after.best.pv : null;
+    // Preserve both sides of a comparison without starting a second search.
+    const showBetter = !bookEntry && ["inaccuracy", "mistake", "blunder"].includes(cls);
+    const keepReply = showBetter || cls === "brilliant" || cls === "great";
+    const afterLine = keepReply && after.best?.pv?.length ? after.best.pv : null;
 
     out.push({
       ...mv,
@@ -429,7 +425,7 @@ export async function reviewGame(engine, moves, startFen, opts = {}) {
       // the engine's principal variation from before the move (UCI), so "Explain"
       // can walk the best line move by move
       bestLine: bookEntry || !before.best ? null : (before.best.pv || null),
-      showBetter: !bookEntry && (cls === "inaccuracy" || cls === "mistake" || cls === "blunder"),
+      showBetter,
       motif: bookEntry ? null : motif,
       afterLine,
       sacPiece: cls === "brilliant" && offered ? offered.type : null,

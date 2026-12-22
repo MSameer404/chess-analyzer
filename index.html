@@ -6,7 +6,7 @@
   <title>Chess Game Analyzer — Stockfish in your browser</title>
   <meta name="description" content="Import any PGN or FEN and get a full Stockfish game review — move classifications, accuracy, eval bar and live engine lines — running entirely in your browser." />
   <link rel="stylesheet" href="css/fonts.css?v=36" />
-  <link rel="stylesheet" href="css/style.css?v=36" />
+  <link rel="stylesheet" href="css/style.css?v=43" />
   <link rel="icon" href="vendor/pieces/cburnett/wN.svg" type="image/svg+xml" />
   <meta name="theme-color" content="#121715" />
   <meta property="og:type" content="website" />
@@ -24,26 +24,21 @@
     <header class="topbar">
       <div class="brand">
         <img class="mark" src="vendor/pieces/cburnett/wN.svg" alt="" width="40" height="40" />
-        <div>
-          <h1>Chess Analyzer</h1>
-          <div class="tagline">Stockfish 18, running entirely in your browser</div>
-        </div>
+        <h1>Chess Analyzer</h1>
       </div>
+      <nav class="modebar" id="modeBar" role="tablist" aria-label="Mode">
+        <button aria-selected="true" class="modetab on" data-mode="analyze" role="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m6 10V4m6 15v-6m5 6V7"/></svg>Analyze a game</button>
+        <button aria-selected="false" class="modetab" data-mode="solo" role="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 12h18M12 3v18M4 4l7 7m2 2 7 7"/></svg>Free board</button>
+        <button aria-selected="false" class="modetab" data-mode="bot" role="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2M12 7V3m-2 0h4M8 12v2m8-2v2m-6 3h4"/></svg>Play the engine</button>
+      </nav>
+
       <div class="topright">
-        <span class="statuschip" id="engineStatus">starting…</span>
+        <span class="enginebadge" title="Running locally in your browser">Stockfish 18 <span class="statuschip" id="engineStatus">starting…</span></span>
         <button class="ghost" id="shareBtn" title="Copy a shareable link to this game" aria-label="Copy a shareable link to this game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 8.5 12 4l4.5 4.5M5 13v6h14v-6"/></svg></button>
         <button class="ghost on" id="soundToggle" title="Toggle move sounds" aria-label="Toggle move sounds"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6"/></svg></button>
         <button class="ghost" id="themeToggle" title="Toggle light / dark" aria-label="Toggle light or dark theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       </div>
     </header>
-
-    <!-- What are we doing: reviewing a played game, moving pieces freely, or playing
-         the engine? One switch, so each mode can show only what belongs to it. -->
-    <nav class="modebar" id="modeBar" role="tablist" aria-label="Mode">
-      <button class="modetab on" data-mode="analyze" role="tab">Analyze a game</button>
-      <button class="modetab" data-mode="solo" role="tab">Free board</button>
-      <button class="modetab" data-mode="bot" role="tab">Play the engine</button>
-    </nav>
 
     <!-- Play-the-engine setup. Replaces the import card while choosing. -->
     <section class="card playsetup hidden" id="playSetup">
@@ -77,46 +72,46 @@
 
       <div id="impBody">
       <div class="acct">
-        <label class="lab" for="userInput">Import from Chess.com or Lichess</label>
+        <label class="lab" for="userInput"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg>Find a game</label>
         <div class="acctrow">
           <select id="siteSel" aria-label="Site to search by username">
             <option value="chesscom">Chess.com</option>
             <option value="lichess">Lichess</option>
           </select>
           <input type="text" id="userInput" spellcheck="false" autocomplete="username"
-                 placeholder="Your username, or a link to one game" />
+                 placeholder="Username or game link" />
           <button class="primary" id="loadUser">Load</button>
         </div>
         <div class="accthint">
-          A username lists your recent games. A <b>game link</b> opens that one game —
-          any <span class="mono">lichess.org/…</span> link, or a <span class="mono">chess.com</span>
-          link to a game of yours (Chess.com only serves games by player, so search your username once first).
+          Enter a username for recent games or paste a game link. For Chess.com links, search your username first.
         </div>
         <div class="acctmsg hidden" id="acctMsg"></div>
         <div class="gamelist hidden" id="gameList"></div>
       </div>
 
-      <div class="impdiv"><span>or paste a game</span></div>
+
 
       <div class="import-grid">
         <div class="imp-pgn">
-          <label class="lab">Game (PGN)</label>
+          <label class="lab" for="pgnInput"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v6h5M9 12h6m-6 4h5"/></svg>Game (PGN)</label>
           <textarea id="pgnInput" spellcheck="false" placeholder="Paste a PGN here…"></textarea>
           <div class="btnrow">
             <button class="primary" id="loadPgn">Load PGN</button>
-            <button id="loadSample">Load sample</button>
+            <button id="loadSample">Try sample</button>
             <label class="filebtn">Upload .pgn<input type="file" id="pgnFile" accept=".pgn,.txt" hidden /></label>
           </div>
         </div>
         <div class="imp-side">
-          <label class="lab">Position (FEN)</label>
+          <label class="lab" for="fenInput"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Position (FEN)</label>
+          <div class="fenrow">
           <input type="text" id="fenInput" spellcheck="false" placeholder="rnbqkbnr/pppppppp/8/…" />
           <button id="loadFen">Load FEN</button>
+          </div>
           <div class="scanrow">
             <label class="filebtn">Scan a screenshot<input type="file" id="scanFile" accept="image/*" hidden /></label>
             <button id="scanBtn" class="mini">Set up by hand</button>
           </div>
-          <div class="scanhint">Crop the screenshot to <b>just the 8×8 board</b> (no app window or coordinates) — a Lichess/Chess.com board reads best. It's read as best we can, then you confirm and fix on an editable board.</div>
+          <div class="scanhint">Crop to the 8×8 board. You can correct the pieces after scanning.</div>
         </div>
       </div>
       </div><!-- /impBody -->
@@ -182,6 +177,7 @@
           <div class="controls">
             <button id="bStart" title="Start (Home)" aria-label="Go to start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>
             <button id="bPrev" title="Previous (←)" aria-label="Previous move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <span id="plyCount" aria-label="Current position"></span>
             <button id="bNext" title="Next (→)" aria-label="Next move"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             <button id="bEnd" title="End (End)" aria-label="Go to end"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
             <button id="bFlip" title="Flip board (f)" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4.5 15.5 8 19l3.5-3.5M16 20V5M12.5 8.5 16 5l3.5 3.5"/></svg></button>
@@ -209,13 +205,19 @@
             <div class="cglyph" id="readGlyph">○</div>
             <div class="rtxt">
               <div class="rmove" id="readMove">Starting position</div>
-              <div class="rsub" id="readSub">Use ← → keys or click a move.</div>
+              <div class="rsub" id="readSub" aria-live="polite">Use ← → keys or click a move.</div>
             </div>
           </div>
 
           <div class="assess hidden" id="assessBox">
             <div class="assess-note" id="assessNote"></div>
-            <div class="assess-best" id="assessBest"></div>
+            <div id="moveLesson" class="hidden">
+              <p id="consequence"></p>
+              <button class="mini" id="showReply"></button>
+              <p id="alternative"></p>
+              <p id="takeaway"></p>
+            </div>
+            <button type="button" class="assess-best" id="assessBest"></button>
           </div>
 
           <!-- Opens in place of the "Explain" button that summons it. -->
@@ -226,6 +228,14 @@
             <button id="explainDone" class="mini done">Got it</button>
           </div>
         </section>
+
+        <section class="card sharebar hidden" id="shareBar">
+          <div class="sharetxt"><strong>Share</strong> <span id="shareKind"></span></div>
+          <button class="mini" id="shareBtn2">Copy link</button>
+          <button class="mini hidden" id="cardBtn">Save image</button>
+          <button class="mini hidden" id="cardCopyBtn">Copy image</button>
+          <span class="sharenote hidden" id="shareNote" role="status"></span>
+        </section>
       </div><!-- /leftcol -->
 
       <div class="col-resizer" data-split="1" role="separator" aria-orientation="vertical" aria-label="Resize chessboard and analysis columns" title="Drag to resize · Double-click to reset" tabindex="0"></div>
@@ -233,8 +243,13 @@
       <!-- MIDDLE (29%): review controls, move list, live engine, and explorer. -->
       <div class="midcol">
         <section class="card review">
+          <div class="sectlabel reviewtitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3"/></svg>Game review</div>
           <div class="rev-head">
             <button class="primary big" id="reviewBtn" disabled>Analyze game</button>
+          </div>
+          <div id="retryTools" class="hidden">
+            <button class="primary" id="retryStart"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg>Retry your mistakes</button>
+            <select id="retrySide" aria-label="Side to practice"></select>
           </div>
           <!-- depth belongs with the analysis, not with the import form (which folds away) -->
           <div class="depthrow">
@@ -249,6 +264,7 @@
               <option value="26">26, maximum (slow)</option>
             </select>
           </div>
+          <div class="hidden" id="reviewError" role="alert"></div>
           <div class="progress hidden" id="progress">
             <div class="pbar"><div class="pfill" id="progressBar"></div></div>
             <div class="ptxt" id="progressTxt"></div>
@@ -258,7 +274,7 @@
         </section>
 
         <section class="card movescard">
-          <div class="sectlabel">Moves</div>
+          <div class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></svg>Moves<button type="button" class="mini hidden" id="jumpError">Next mistake <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
           <div class="movelist" id="movelist"></div>
         </section>
 
@@ -290,9 +306,13 @@
 
       <!-- RIGHT (29%): collapsible statistics cards. -->
       <div class="rightcol">
+        <section class="card legendcard">
+          <h3 class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></svg>Move guide</h3>
+          <div id="legend" class="legend"></div>
+        </section>
         <section class="card graphcard statcard hidden" id="graphCard">
           <button type="button" class="stathead" aria-expanded="true">
-            <span class="sectlabel">Evaluation over the game</span>
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-6 4 3 6-8"/></svg>Evaluation over the game</span>
             <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="statbody">
@@ -300,13 +320,31 @@
           </div>
         </section>
 
-        <section class="card graphcard statcard hidden" id="timeCard">
+        <section class="card statcard hidden" id="moments">
           <button type="button" class="stathead" aria-expanded="true">
-            <span class="sectlabel">Time spent per move</span>
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19l6-9 5 5 7-11m-6 1 6-1 1 6"/></svg>Critical moments</span>
             <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="statbody">
-            <canvas id="timeGraph" class="evalgraph"></canvas>
+            <div class="momentFilters" role="group" aria-label="Filter critical moments">
+              <button data-side="both" aria-pressed="true">Both</button>
+              <button data-side="w" aria-pressed="false">White</button>
+              <button data-side="b" aria-pressed="false">Black</button>
+            </div>
+            <p class="momentHint" id="momentHint" role="status"></p>
+            <div id="momentList"></div>
+          </div>
+        </section>
+
+        <section class="card graphcard statcard hidden" id="timeCard">
+          <button type="button" class="stathead" aria-expanded="true">
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Time management</span>
+            <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="statbody">
+            <div id="timeDashboard"></div>
+            <div class="sectlabel timeCaption">Time spent per move <span id="timeReading"></span></div>
+            <canvas aria-label="Time spent per move. Select a bar to review that move." id="timeGraph" class="evalgraph"></canvas>
             <p class="timenote hidden" id="timeNote"></p>
           </div>
         </section>
@@ -314,7 +352,7 @@
         <!-- Accuracy is shown once in the middle column. This card is the breakdown by phase. -->
         <section class="card phases statcard hidden" id="phases">
           <button type="button" class="stathead" aria-expanded="true">
-            <span class="sectlabel">Accuracy by phase</span>
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10h10A10 10 0 1 1 12 2ZM16 3v5h5z"/></svg>Accuracy by phase</span>
             <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="statbody">
@@ -325,12 +363,13 @@
 
         <section class="card summary statcard hidden" id="summary">
           <button type="button" class="stathead" aria-expanded="true">
-            <span class="sectlabel">Move breakdown</span>
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM3 12h13v3H3zM3 19h8v2H3z"/></svg>Move breakdown</span>
             <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="statbody">
             <div class="chead"><span>W</span><span>B</span></div>
             <div class="counts" id="counts"></div>
+            <p class="ratingnote hidden" id="ratingNote">Provisional Elo reflects this game alone. It can differ from a player’s rating by hundreds of points.</p>
             <p class="motifnote hidden" id="motifNote"></p>
           </div>
         </section>
@@ -339,7 +378,7 @@
              and what to drill. Built from the review, no extra engine work. -->
         <section class="card advice statcard hidden" id="coachCard">
           <button type="button" class="stathead" aria-expanded="true">
-            <span class="sectlabel">What to work on</span>
+            <span class="sectlabel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg>What to work on</span>
             <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="statbody">
@@ -354,6 +393,26 @@
     </footer>
   </div>
 
-  <script type="module" src="js/app.js?v=36"></script>
+  <dialog id="retry" aria-labelledby="retryTitle">
+    <div class="retryRow">
+      <strong id="retryTitle">Retry your mistakes</strong>
+      <button class="mini" id="retryExit">Exit</button>
+    </div>
+    <div id="retryProgress"></div>
+    <progress id="retryMeter" aria-label="Positions completed" value="0" max="1"></progress>
+    <div class="board" id="retryBoard"></div>
+    <div id="retryMessage" role="status"></div>
+    <div class="retryRow hidden" id="retryPromo" aria-label="Promote to">
+      <button value="q">Queen</button><button value="r">Rook</button>
+      <button value="b">Bishop</button><button value="n">Knight</button>
+    </div>
+    <div class="retryRow">
+      <button id="retryHint">Hint</button>
+      <button id="retryReveal">Show answer</button>
+      <button class="primary hidden" id="retryNext">Next</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/app.js?v=43"></script>
 </body>
 </html>
